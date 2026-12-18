@@ -5,7 +5,7 @@ const hintEl = document.querySelector('#hint');
 const toastEl = document.querySelector('#toast');
 const recentList = document.querySelector('#recent-list');
 const NS = 'http://www.w3.org/2000/svg';
-const COLS = 64, ROWS = 41, CELL = 10;
+const COLS = 64, ROWS = 47, CELL = 10, TOP_ROWS = 6, OLD_CELL_COUNT = 64 * 41;
 let selectedColor = '#ff3b70';
 let contributed = false;
 let checkingContributionStatus = true;
@@ -25,9 +25,12 @@ function insideHeart(x,y){
 function buildHeart(){
   const frag = document.createDocumentFragment();
   for(let row=0; row<ROWS; row++) for(let col=0; col<COLS; col++){
-    const x = 5 + col*CELL, y = 5 + row*CELL;
+    const isTopRow = row < TOP_ROWS;
+    const logicalRow = isTopRow ? row : row - TOP_ROWS;
+    const index = isTopRow ? OLD_CELL_COUNT + row*COLS + col : logicalRow*COLS + col;
+    const centerY = isTopRow ? -50 + row*CELL : 10 + logicalRow*CELL;
+    const x = 5 + col*CELL, y = centerY - CELL/2;
     if(!insideHeart(x+CELL/2,y+CELL/2)) continue;
-    const index = row*COLS+col;
     centers.push({index,x:x+CELL/2,y:y+CELL/2});
     const rect = document.createElementNS(NS,'rect');
     rect.setAttribute('x',x);rect.setAttribute('y',y);rect.setAttribute('width',CELL-1);rect.setAttribute('height',CELL-1);rect.setAttribute('rx','2');rect.setAttribute('class','cell');rect.dataset.index=index;rect.setAttribute('fill','#160d16');rect.setAttribute('tabindex','0');rect.setAttribute('role','button');rect.setAttribute('aria-label',`Ячейка ${index+1}`);
