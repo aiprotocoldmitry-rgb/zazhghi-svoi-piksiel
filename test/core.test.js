@@ -114,6 +114,24 @@ test('VK photo downloads accept only HTTPS URLs on VK image hosts', () => {
   assert.equal(isAllowedVkPhotoUrl('not a url'), false);
 });
 
+test('Railway session cookies are HttpOnly, SameSite and Secure', async () => {
+  const previous = process.env.RAILWAY_ENVIRONMENT;
+  process.env.RAILWAY_ENVIRONMENT = 'production';
+  try {
+    await withServer(async base => {
+      const response = await fetch(base + '/api/session');
+      const cookie = response.headers.get('set-cookie') || '';
+      assert.match(cookie, /HttpOnly/);
+      assert.match(cookie, /SameSite=Lax/);
+      assert.match(cookie, /Secure/);
+      assert.match(cookie, /Max-Age=31536000/);
+    });
+  } finally {
+    if (previous === undefined) delete process.env.RAILWAY_ENVIRONMENT;
+    else process.env.RAILWAY_ENVIRONMENT = previous;
+  }
+});
+
 test('API responses include browser security headers and malformed cookies do not crash requests', async () => withServer(async base => {
   const response = await fetch(base + '/api/contribution-status', { headers: { cookie: 'pixel-heart-session=%E0%A4%A' } });
   assert.equal(response.status, 200);
