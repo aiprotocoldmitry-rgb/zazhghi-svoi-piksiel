@@ -8,6 +8,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const COLS = 64, ROWS = 41, CELL = 10;
 let selectedColor = '#ff3b70';
 let contributed = false;
+let checkingContributionStatus = true;
 const viewerId = getViewerId();
 const centers = [];
 
@@ -69,6 +70,7 @@ async function refreshRecent(){
 }
 async function refresh(){try{const r=await fetch('/api/heart');if(!r.ok)throw new Error();render(await r.json());statusEl.textContent='Сердце онлайн';await refreshRecent();}catch{statusEl.textContent='Нет связи с сервером';}}
 async function contribute(cellIndex){
+  if(checkingContributionStatus){toast('Проверяем твой вклад…');return;}
   if(contributed){toast('Твой вклад уже здесь ❤️');return;}
   hintEl.textContent='Сохраняем твой цвет…';
   try{
@@ -90,4 +92,12 @@ inviteButton.addEventListener('click',async()=>{
 });
 contributed=localStorage.getItem('pixel-heart-contributed')==='1';
 if(contributed)hintEl.textContent='Твой вклад уже хранится в сердце';
-buildHeart();refresh();setInterval(refresh,15000);
+async function checkContributionStatus(){
+  try{
+    const response=await fetch('/api/contribution-status?viewerId='+encodeURIComponent(viewerId));
+    if(response.ok){const result=await response.json();contributed=Boolean(result.contributed);if(contributed)localStorage.setItem('pixel-heart-contributed','1');}
+  }catch{}
+  checkingContributionStatus=false;
+  if(contributed)hintEl.textContent='Твой вклад уже хранится в сердце';
+}
+buildHeart();refresh();checkContributionStatus();setInterval(refresh,15000);
