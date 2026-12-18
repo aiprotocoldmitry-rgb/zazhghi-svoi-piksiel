@@ -566,11 +566,11 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
             await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Выбери цвет. Он сразу зажжёт один свободный пиксель:', reply_markup: telegramColorKeyboard() });
           } else if (data === 'link') {
             const code = await store.createLinkCode(identity);
-            await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Код для связи с сайтом: ' + code + '\\nОткрой сайт «Зажги свой пиксель», введи этот код в разделе «Связать аккаунты». Код действует десять минут.' });
+            await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Код для связи с сайтом: ' + code + '\nОткрой сайт «Зажги свой пиксель», введи этот код в разделе «Связать аккаунты». Код действует десять минут.' });
           } else if (data.startsWith('color:')) {
             const result = await botContribute(store, 'telegram', externalId, data.slice(6));
             await telegramCall(token, 'answerCallbackQuery', { callback_query_id: query.id, text: result.ok ? 'Пиксель зажжён!' : result.message, show_alert: !result.ok });
-            if (result.ok) await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Твой цвет теперь в общем сердце ❤️\\nУже зажгли: ' + result.participants + ' из 100.' });
+            if (result.ok) await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Твой цвет теперь в общем сердце ❤️\nУже зажгли: ' + result.participants + ' из 100.' });
           }
           await telegramCall(token, 'answerCallbackQuery', { callback_query_id: query.id }).catch(() => {});
           return send(res, 200, { ok: true });
@@ -599,7 +599,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
           return send(res, 200, { ok: true });
         }
         const textValue = String(message.text || '').trim();
-        const [command, argument] = textValue.split(/\\s+/, 2);
+        const [command, argument] = textValue.split(/\s+/, 2);
         if (command === '/link' && argument) {
           try {
             await store.linkExternalAccount(argument, 'telegram', externalId);
@@ -609,7 +609,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
           }
         } else if (command === '/link') {
           const code = await store.createLinkCode(identity);
-          await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Код для связи с сайтом: ' + code + '\\nВведи его на сайте в разделе «Связать аккаунты». Код действует десять минут.' });
+          await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Код для связи с сайтом: ' + code + '\nВведи его на сайте в разделе «Связать аккаунты». Код действует десять минут.' });
         } else if (command === '/invite') {
           const referralToken = await store.createReferralToken(identity);
           await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Пригласи друга зажечь свой цвет: https://pixel-heart-web-production.up.railway.app/?ref=' + referralToken });
@@ -621,7 +621,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
           if (await store.hasContributed(identity)) {
             await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Твой пиксель уже горит. Второй раз участвовать нельзя ❤️' });
           } else {
-            await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Одно сердце — много людей. Нажми «Участвовать», затем выбери цвет.\\n/link — связать аккаунты\\n/invite — пригласить друга', reply_markup: { inline_keyboard: [[{ text: 'Участвовать', callback_data: 'participate' }, { text: 'Связать аккаунт', callback_data: 'link' }]] } });
+            await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Одно сердце — много людей. Нажми «Участвовать», затем выбери цвет.\n/link — связать аккаунты\n/invite — пригласить друга', reply_markup: { inline_keyboard: [[{ text: 'Участвовать', callback_data: 'participate' }, { text: 'Связать аккаунт', callback_data: 'link' }]] } });
           }
         } else {
           await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Команды: /participate — зажечь пиксель, /link — связать аккаунты, /invite — пригласить друга. После участия отправь фото сердца в этот чат.' });
@@ -664,7 +664,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
             const textValue = String(message?.text || '').trim();
             let payload = message?.payload || null;
             if (typeof payload === 'string') { try { payload = JSON.parse(payload); } catch { payload = null; } }
-            const [command, argument] = textValue.split(/\\s+/, 2);
+            const [command, argument] = textValue.split(/\s+/, 2);
             if (payload?.color) {
               const result = await botContribute(store, 'vk', externalId, payload.color);
               await vkSendMessage(peerId, result.ok ? 'Твой цвет теперь в общем сердце ❤️ Уже зажгли: ' + result.participants + ' из 100.' : result.message);
@@ -675,7 +675,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
               } catch (error) { await vkSendMessage(peerId, error.message || 'Не удалось связать аккаунты.'); }
             } else if (command === '/link') {
               const code = await store.createLinkCode(identity);
-              await vkSendMessage(peerId, 'Код для связи с сайтом: ' + code + '\\nВведи его на сайте в разделе «Связать аккаунты». Код действует десять минут.');
+              await vkSendMessage(peerId, 'Код для связи с сайтом: ' + code + '\nВведи его на сайте в разделе «Связать аккаунты». Код действует десять минут.');
             } else if (command === '/invite') {
               const referralToken = await store.createReferralToken(identity);
               await vkSendMessage(peerId, 'Пригласи друга зажечь свой цвет: https://pixel-heart-web-production.up.railway.app/?ref=' + referralToken);
