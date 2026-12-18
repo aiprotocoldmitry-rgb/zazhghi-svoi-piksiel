@@ -205,12 +205,22 @@ export async function createStore(pool) {
       return r.rowCount > 0;
     },
     async createLinkCode(identityKey) {
-      const canonical = await this.resolveIdentity(identityKey);
       const code = randomBytes(12).toString('hex').toUpperCase();
       const codeHash = createHash('sha256').update(code).digest('hex');
-      await pool.query('DELETE FROM link_codes WHERE expires_at < NOW() OR used_at < NOW() - INTERVAL \'1 day\'');
-      await pool.query("INSERT INTO link_codes(code_hash, identity_key, expires_at) VALUES ($1,$2,NOW() + INTERVAL '10 minutes')", [codeHash, canonical]);
-      return code;
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock($1)', [734921]);
+        const alias = await client.query('SELECT identity_key FROM identity_aliases WHERE alias_key = $1', [identityKey]);
+        const canonical = alias.rows[0]?.identity_key || identityKey;
+        await client.query('DELETE FROM link_codes WHERE expires_at < NOW() OR used_at < NOW() - INTERVAL \'1 day\'');
+        await client.query("INSERT INTO link_codes(code_hash, identity_key, expires_at) VALUES ($1,$2,NOW() + INTERVAL '10 minutes')", [codeHash, canonical]);
+        await client.query('COMMIT');
+        return code;
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally { client.release(); }
     },
     async hasLinkedPlatform(identityKey) {
       const canonical = await this.resolveIdentity(identityKey);
@@ -229,6 +239,7 @@ export async function createStore(pool) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock($1)', [734921]);
         const codeRow = await client.query('SELECT identity_key FROM link_codes WHERE code_hash = $1 AND used_at IS NULL AND expires_at > NOW() FOR UPDATE', [codeHash]);
         if (!codeRow.rowCount) {
           const error = new Error('Код недействителен или срок его действия истёк.');
@@ -288,8 +299,18 @@ export async function createStore(pool) {
       }
     },
     async setPendingReferral(identityKey, tokenHash) {
-      const canonical = await this.resolveIdentity(identityKey);
-      await pool.query('INSERT INTO pending_referrals(identity_key, token_hash) VALUES ($1,$2) ON CONFLICT(identity_key) DO UPDATE SET token_hash = EXCLUDED.token_hash, created_at = NOW()', [canonical, tokenHash]);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock($1)', [734921]);
+        const alias = await client.query('SELECT identity_key FROM identity_aliases WHERE alias_key = $1', [identityKey]);
+        const canonical = alias.rows[0]?.identity_key || identityKey;
+        await client.query('INSERT INTO pending_referrals(identity_key, token_hash) VALUES ($1,$2) ON CONFLICT(identity_key) DO UPDATE SET token_hash = EXCLUDED.token_hash, created_at = NOW()', [canonical, tokenHash]);
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally { client.release(); }
     },
     async getPendingReferral(identityKey) {
       const canonical = await this.resolveIdentity(identityKey);
@@ -297,15 +318,35 @@ export async function createStore(pool) {
       return r.rows[0]?.tokenHash || null;
     },
     async clearPendingReferral(identityKey) {
-      const canonical = await this.resolveIdentity(identityKey);
-      await pool.query('DELETE FROM pending_referrals WHERE identity_key = $1', [canonical]);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock($1)', [734921]);
+        const alias = await client.query('SELECT identity_key FROM identity_aliases WHERE alias_key = $1', [identityKey]);
+        const canonical = alias.rows[0]?.identity_key || identityKey;
+        await client.query('DELETE FROM pending_referrals WHERE identity_key = $1', [canonical]);
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally { client.release(); }
     },
     async createReferralToken(identityKey) {
-      identityKey = await this.resolveIdentity(identityKey);
       const token = randomBytes(32).toString('base64url');
       const tokenHash = createHash('sha256').update(token).digest('hex');
-      await pool.query('INSERT INTO referral_tokens(token_hash, referrer_key) VALUES ($1,$2)', [tokenHash, identityKey]);
-      return token;
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock($1)', [734921]);
+        const alias = await client.query('SELECT identity_key FROM identity_aliases WHERE alias_key = $1', [identityKey]);
+        const canonical = alias.rows[0]?.identity_key || identityKey;
+        await client.query('INSERT INTO referral_tokens(token_hash, referrer_key) VALUES ($1,$2)', [tokenHash, canonical]);
+        await client.query('COMMIT');
+        return token;
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally { client.release(); }
     },
     async referralCount(referrerKey) {
       referrerKey = await this.resolveIdentity(referrerKey);
@@ -323,11 +364,12 @@ export async function createStore(pool) {
       return r.rows;
     },
     async add(identityKey, color, platform = 'web', externalUserId = null, referrerTokenHash = null) {
-      identityKey = await this.resolveIdentity(identityKey);
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
         await client.query('SELECT pg_advisory_xact_lock($1)', [734921]);
+        const alias = await client.query('SELECT identity_key FROM identity_aliases WHERE alias_key = $1', [identityKey]);
+        identityKey = alias.rows[0]?.identity_key || identityKey;
         const existing = await client.query('SELECT 1 FROM contributions WHERE identity_key = $1 LIMIT 1', [identityKey]);
         if (existing.rowCount) {
           const error = new Error('Участие уже зарегистрировано.');
