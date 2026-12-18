@@ -19,12 +19,13 @@ function getViewerId(){
   return id;
 }
 const inviteUrl = new URL(location.href);
-const referrerId = inviteUrl.searchParams.get('ref');
-if(referrerId && /^[a-f0-9-]{16,80}$/i.test(referrerId) && referrerId !== viewerId){
-  fetch('/api/referral',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({viewerId,referrerId})}).catch(()=>{});
+const incomingReferrerId = inviteUrl.searchParams.get('ref');
+if(incomingReferrerId && /^[a-f0-9-]{16,80}$/i.test(incomingReferrerId) && incomingReferrerId !== viewerId){
+  localStorage.setItem('pixel-heart-pending-referrer', incomingReferrerId);
   inviteUrl.searchParams.delete('ref');
   history.replaceState({},'',inviteUrl.pathname+inviteUrl.search+inviteUrl.hash);
 }
+let pendingReferrerId = localStorage.getItem('pixel-heart-pending-referrer') || '';
 function insideHeart(x,y){
   const nx = (x - 320) / 210;
   const ny = (205 - y) / 185;
@@ -73,7 +74,13 @@ function render(data){
   document.documentElement.style.setProperty('--heart-energy',String(energy));
   document.documentElement.style.setProperty('--heart-glow',(3+energy*12)+'px');
   const groups=new Map();for(const item of data.cells){if(!groups.has(item.cellIndex))groups.set(item.cellIndex,[]);groups.get(item.cellIndex).push(item)}
-  svg.querySelectorAll('.cell').forEach(cell=>{const items=groups.get(Number(cell.dataset.index));if(items){cell.setAttribute('fill',blend(items));cell.style.filter='drop-shadow(0 0 2px '+blend(items)+')';cell.style.opacity='1'} });
+  svg.querySelectorAll('.cell').forEach(cell=>{
+    const items=groups.get(Number(cell.dataset.index));
+    cell.dataset.occupied=items?'1':'0';
+    cell.setAttribute('aria-disabled',items?'true':'false');
+    cell.style.cursor=items?'not-allowed':'pointer';
+    if(items){cell.setAttribute('fill',blend(items));cell.style.filter='drop-shadow(0 0 2px '+blend(items)+')';cell.style.opacity='1'}
+  });
 }
 const colorNames={'#ff3b70':'рубин','#ff8a3d':'янтарь','#ffd447':'золото','#53d6a5':'изумруд','#42bfff':'лазурь','#8d73ff':'аметист','#f3f0e8':'жемчуг'};
 async function refreshRecent(){
@@ -93,14 +100,16 @@ async function refreshRecent(){
 }
 async function refresh(){try{const r=await fetch('/api/heart');if(!r.ok)throw new Error();render(await r.json());statusEl.textContent='Сердце онлайн';await refreshRecent();}catch{statusEl.textContent='Нет связи с сервером';}}
 async function contribute(cellIndex){
+  const cell=svg.querySelector('.cell[data-index="'+cellIndex+'"]');
+  if(cell?.dataset.occupied==='1'){toast('Этот пиксель уже зажжён. Выбери свободный.');return;}
   if(checkingContributionStatus){toast('Проверяем твой вклад…');return;}
   if(contributed){toast('Твой вклад уже здесь ❤️');return;}
   hintEl.textContent='Сохраняем твой цвет…';
   try{
-    const r=await fetch('/api/contribute',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({viewerId,cellIndex,color:selectedColor})});
+    const r=await fetch('/api/contribute',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({viewerId,cellIndex,color:selectedColor,referrerId:pendingReferrerId})});
     const result=await r.json();
     if(!r.ok){if(r.status===409&&!result.full){contributed=true;localStorage.setItem('pixel-heart-contributed','1');}if(result.full){await refresh();}throw new Error(result.error||'Не удалось сохранить вклад.');}
-    contributed=true;localStorage.setItem('pixel-heart-contributed','1');hintEl.textContent='Ты стал частью общего сердца. Спасибо!';toast('Твой цвет теперь в общем сердце ❤️');await refresh();
+    contributed=true;localStorage.setItem('pixel-heart-contributed','1');pendingReferrerId='';localStorage.removeItem('pixel-heart-pending-referrer');hintEl.textContent='Ты стал частью общего сердца. Спасибо!';toast('Твой цвет теперь в общем сердце ❤️');await refresh();
   }catch(e){hintEl.textContent='Выбери ячейку, чтобы оставить свой цвет';toast(e.message||'Ошибка соединения. Попробуй ещё раз.');}
 }
 document.querySelectorAll('.swatch').forEach(button=>button.addEventListener('click',()=>{selectedColor=button.dataset.color;document.querySelectorAll('.swatch').forEach(b=>b.classList.toggle('active',b===button));}));
