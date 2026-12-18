@@ -11,7 +11,7 @@ const COLS = 64, ROWS = 41, CELL = 10, HEART_CAPACITY = 1368;
 function insideHeart(x,y){
   const nx=(x-320)/210;
   const ny=(205-y)/185;
-  return Math.pow(nx*nx+ny*ny-1,3)-nx*nx*ny*ny*ny<=0.00014;
+  return Math.pow(nx*nx+ny*ny-1,3)-nx*nx*ny*ny*ny<=0;
 }
 let selectedColor = '#ff3b70';
 let contributed = false;
