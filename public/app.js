@@ -18,6 +18,13 @@ function getViewerId(){
   if(!id){ id = crypto.randomUUID(); localStorage.setItem('pixel-heart-viewer',id); }
   return id;
 }
+const inviteUrl = new URL(location.href);
+const referrerId = inviteUrl.searchParams.get('ref');
+if(referrerId && /^[a-f0-9-]{16,80}$/i.test(referrerId) && referrerId !== viewerId){
+  fetch('/api/referral',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({viewerId,referrerId})}).catch(()=>{});
+  inviteUrl.searchParams.delete('ref');
+  history.replaceState({},'',inviteUrl.pathname+inviteUrl.search+inviteUrl.hash);
+}
 function insideHeart(x,y){
   const nx = (x - 320) / 210;
   const ny = (205 - y) / 185;
@@ -62,7 +69,9 @@ function render(data){
   countEl.textContent=participants.toLocaleString('ru-RU');
   if(capacityEl)capacityEl.textContent='Свободно пикселей: '+Math.max(0,Number(data.remaining??0)).toLocaleString('ru-RU');
   svg.classList.toggle('lit',participants>0);
-  document.documentElement.style.setProperty('--heart-energy',String(Math.min(1,participants/100)));
+  const energy=Math.min(1,participants/100);
+  document.documentElement.style.setProperty('--heart-energy',String(energy));
+  document.documentElement.style.setProperty('--heart-glow',(3+energy*12)+'px');
   const groups=new Map();for(const item of data.cells){if(!groups.has(item.cellIndex))groups.set(item.cellIndex,[]);groups.get(item.cellIndex).push(item)}
   svg.querySelectorAll('.cell').forEach(cell=>{const items=groups.get(Number(cell.dataset.index));if(items){cell.setAttribute('fill',blend(items));cell.style.filter='drop-shadow(0 0 2px '+blend(items)+')';cell.style.opacity='1'} });
 }
@@ -97,11 +106,12 @@ async function contribute(cellIndex){
 document.querySelectorAll('.swatch').forEach(button=>button.addEventListener('click',()=>{selectedColor=button.dataset.color;document.querySelectorAll('.swatch').forEach(b=>b.classList.toggle('active',b===button));}));
 const inviteButton=document.querySelector('#invite');
 inviteButton.addEventListener('click',async()=>{
-  const shareData={title:'Зажги свой пиксель',text:'Оставь свой цвет в общем сердце. Вместе мы создаём одно большое сердце.',url:location.href};
+  const personalUrl=new URL(location.href);personalUrl.searchParams.set('ref',viewerId);
+  const shareData={title:'Зажги свой пиксель',text:'Оставь свой цвет в общем сердце. Вместе мы создаём одно большое сердце.',url:personalUrl.toString()};
   try{
     if(navigator.share){await navigator.share(shareData);return;}
-    if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(location.href);toast('Ссылка скопирована. Отправь её друзьям!');return;}
-    const field=document.createElement('textarea');field.value=location.href;field.setAttribute('readonly','');field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();const copied=document.execCommand('copy');field.remove();toast(copied?'Ссылка скопирована. Отправь её друзьям!':'Не удалось скопировать ссылку.');
+    if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(personalUrl.toString());toast('Твоя ссылка-приглашение скопирована!');return;}
+    const field=document.createElement('textarea');field.value=personalUrl.toString();field.setAttribute('readonly','');field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();const copied=document.execCommand('copy');field.remove();toast(copied?'Ссылка скопирована. Отправь её друзьям!':'Не удалось скопировать ссылку.');
   }catch(error){if(error?.name!=='AbortError')toast('Не удалось поделиться ссылкой.');}
 });
 contributed=localStorage.getItem('pixel-heart-contributed')==='1';
