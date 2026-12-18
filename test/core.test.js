@@ -132,9 +132,9 @@ test('a referral is counted only after the invited visitor contributes successfu
   assert.equal(contribution.status, 201);
   assert.equal((await referralCount(base, referrerCookie)).referrals, 1);
 
-  const duplicate = await contribute(base, invitedId, '#ff3b70', null, referrerId);
+  const duplicate = await contribute(base, invitedId, '#ff3b70', null, referrerToken);
   assert.equal(duplicate.status, 409);
-  assert.equal((await referralCount(base, referrerId)).referrals, 1);
+  assert.equal((await referralCount(base, referrerCookie)).referrals, 1);
 }));
 
 test('a browser identity can contribute only once', async () => withServer(async base => {
