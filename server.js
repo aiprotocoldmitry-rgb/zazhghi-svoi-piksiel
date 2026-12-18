@@ -85,6 +85,10 @@ export async function createStore(pool) {
           RAISE EXCEPTION 'Cannot fit % existing contributions into a 1,368-pixel heart without deleting records.', current_count;
         END IF;
 
+        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_range_v3;
+        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_check;
+        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_range_v2;
+
         -- Reassign indices in stable creation order. The temporary offset avoids
         -- collisions with the existing unique index while preserving every row.
         UPDATE contributions SET cell_index = cell_index + 10000;
@@ -97,9 +101,6 @@ export async function createStore(pool) {
         FROM ranked
         WHERE contribution.id = ranked.id;
 
-        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_range_v3;
-        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_check;
-        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_range_v2;
         ALTER TABLE contributions
           ADD CONSTRAINT contributions_cell_index_range_v4
           CHECK (cell_index >= 0 AND cell_index < 1368);
