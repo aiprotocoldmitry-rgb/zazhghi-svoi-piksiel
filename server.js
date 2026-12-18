@@ -56,6 +56,14 @@ export async function createStore(pool) {
     );
     CREATE INDEX IF NOT EXISTS idx_contributions_cell ON contributions(cell_index);
     CREATE INDEX IF NOT EXISTS idx_contributions_platform_user ON contributions(platform, external_user_id);
+    CREATE TABLE IF NOT EXISTS referrals (
+      id BIGSERIAL PRIMARY KEY,
+      referrer_key TEXT NOT NULL,
+      invited_key TEXT NOT NULL UNIQUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CHECK (referrer_key <> invited_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_key);
   `);
   await pool.query(`
     DO $migration$
@@ -72,6 +80,15 @@ export async function createStore(pool) {
     async health() { await pool.query('SELECT 1'); },
     async count() { const r = await pool.query('SELECT COUNT(*)::bigint AS n FROM contributions'); return Number(r.rows[0].n); },
     async hasContributed(identityKey) { const r = await pool.query('SELECT 1 FROM contributions WHERE identity_key = $1 LIMIT 1', [identityKey]); return r.rowCount > 0; },
+    async recordReferral(referrerKey, invitedKey) {
+      if (!referrerKey || !invitedKey || referrerKey === invitedKey) return false;
+      const r = await pool.query('INSERT INTO referrals(referrer_key, invited_key) VALUES ($1,$2) ON CONFLICT (invited_key) DO NOTHING', [referrerKey, invitedKey]);
+      return r.rowCount > 0;
+    },
+    async referralCount(referrerKey) {
+      const r = await pool.query('SELECT COUNT(*)::int AS n FROM referrals WHERE referrer_key = $1', [referrerKey]);
+      return Number(r.rows[0].n);
+    },
     async add(identityKey, cellIndex, color, platform = 'web', externalUserId = null) {
       const client = await pool.connect();
       try {
@@ -138,6 +155,19 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
         const viewerId = String(url.searchParams.get('viewerId') || '');
         if (!/^[a-f0-9-]{16,80}$/i.test(viewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
         return send(res, 200, { contributed: await store.hasContributed('web:' + viewerId) });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/referral') {
+        const input = await body(req);
+        const viewerId = String(input.viewerId || '');
+        const referrerId = String(input.referrerId || '');
+        if (!/^[a-f0-9-]{16,80}$/i.test(viewerId) || !/^[a-f0-9-]{16,80}$/i.test(referrerId)) return send(res, 400, { error: 'Некорректная ссылка приглашения.' });
+        const recorded = await store.recordReferral('web:' + referrerId, 'web:' + viewerId);
+        return send(res, 200, { ok: true, recorded });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/referral-count') {
+        const viewerId = String(url.searchParams.get('viewerId') || '');
+        if (!/^[a-f0-9-]{16,80}$/i.test(viewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
+        return send(res, 200, { referrals: await store.referralCount('web:' + viewerId) });
       }
       if (req.method === 'GET' && url.pathname === '/api/recent') {
         const recent = typeof store.recent === 'function' ? await store.recent(8) : [];
