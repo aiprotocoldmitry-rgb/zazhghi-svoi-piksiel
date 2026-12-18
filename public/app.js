@@ -5,6 +5,7 @@ const statusEl = document.querySelector('#status');
 const hintEl = document.querySelector('#hint');
 const toastEl = document.querySelector('#toast');
 const recentList = document.querySelector('#recent-list');
+const storyList = document.querySelector('#story-list');
 const NS = 'http://www.w3.org/2000/svg';
 const COLS = 64, ROWS = 47, CELL = 10, TOP_ROWS = 6, OLD_CELL_COUNT = 64 * 41;
 let selectedColor = '#ff3b70';
@@ -98,7 +99,22 @@ async function refreshRecent(){
     }
   }catch{recentList.innerHTML='<span class="recent-empty">Лента временно недоступна</span>';}
 }
-async function refresh(){try{const r=await fetch('/api/heart');if(!r.ok)throw new Error();render(await r.json());statusEl.textContent='Сердце онлайн';await refreshRecent();}catch{statusEl.textContent='Нет связи с сервером';}}
+async function refreshStory(){
+  if(!storyList)return;
+  try{
+    const response=await fetch('/api/story');
+    if(!response.ok)throw new Error();
+    const data=await response.json();
+    storyList.replaceChildren();
+    if(!data.stories?.length){storyList.innerHTML='<span class="recent-empty">Первые фотографии появятся здесь</span>';return;}
+    for(const item of data.stories){
+      const figure=document.createElement('figure');figure.className='story-item';
+      const img=document.createElement('img');img.src=item.url;img.alt='Фотография участника общей истории';img.loading='lazy';
+      figure.append(img);storyList.append(figure);
+    }
+  }catch{storyList.innerHTML='<span class="recent-empty">Фотоистория пока не подключена</span>';}
+}
+async function refresh(){try{const r=await fetch('/api/heart');if(!r.ok)throw new Error();render(await r.json());statusEl.textContent='Сердце онлайн';await refreshRecent();await refreshStory();}catch{statusEl.textContent='Нет связи с сервером';}}
 async function contribute(cellIndex){
   const cell=svg.querySelector('.cell[data-index="'+cellIndex+'"]');
   if(cell?.dataset.occupied==='1'){toast('Этот пиксель уже зажжён. Выбери свободный.');return;}
