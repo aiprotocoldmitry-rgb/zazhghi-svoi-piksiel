@@ -108,7 +108,7 @@ async function contribute(cellIndex){
   try{
     const r=await fetch('/api/contribute',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({viewerId,cellIndex,color:selectedColor,referrerId:pendingReferrerId})});
     const result=await r.json();
-    if(!r.ok){if(r.status===409&&!result.full){contributed=true;localStorage.setItem('pixel-heart-contributed','1');}if(result.full){await refresh();}throw new Error(result.error||'Не удалось сохранить вклад.');}
+    if(!r.ok){if(r.status===409&&!result.full&&result.code!=='CELL_TAKEN'){contributed=true;localStorage.setItem('pixel-heart-contributed','1');}if(result.full||result.code==='CELL_TAKEN'){await refresh();}throw new Error(result.error||'Не удалось сохранить вклад.');}
     contributed=true;localStorage.setItem('pixel-heart-contributed','1');pendingReferrerId='';localStorage.removeItem('pixel-heart-pending-referrer');hintEl.textContent='Ты стал частью общего сердца. Спасибо!';toast('Твой цвет теперь в общем сердце ❤️');await refresh();
   }catch(e){hintEl.textContent='Выбери ячейку, чтобы оставить свой цвет';toast(e.message||'Ошибка соединения. Попробуй ещё раз.');}
 }
