@@ -17,23 +17,26 @@ test('Postgres migrates old heart records to the 1,368-pixel capacity', { skip: 
       )
     `);
     await pool.query(
-      "INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color) VALUES ($1,'web',$2,2000,'#ff3b70')",
-      ['legacy:visitor', 'visitor']
+      `INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color)
+       SELECT 'legacy:visitor:' || n, 'web', 'visitor-' || n, 1000 + n, '#ff3b70'
+       FROM generate_series(0, 119) AS n`
     );
 
     const store = await createStore(pool);
     const migrated = await store.aggregate();
-    assert.equal(migrated.length, 1);
+    assert.equal(migrated.length, 120);
     assert.equal(migrated[0].cellIndex, 0);
+    assert.equal(migrated.at(-1).cellIndex, 119);
+    assert.equal(await store.count(), 120);
 
     const allocated = await Promise.all(
       Array.from({ length: 25 }, (_, index) =>
         store.add('test:visitor:' + index, '#53d6a5')
       )
     );
-    const allCells = [0, ...allocated];
-    assert.equal(new Set(allCells).size, 26);
-    assert.equal(await store.count(), 26);
+    const allCells = [...Array.from({ length: 120 }, (_, index) => index), ...allocated];
+    assert.equal(new Set(allCells).size, 145);
+    assert.equal(await store.count(), 145);
 
     await assert.rejects(
       pool.query(
