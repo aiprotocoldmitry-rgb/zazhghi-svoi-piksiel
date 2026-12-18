@@ -42,15 +42,12 @@ async function withServer(fn) {
   finally { await app.close(); }
 }
 const sessionCookies = new Map();
-const sessionReferralTokens = new Map();
 async function contribute(base, viewerId, color = '#ff3b70', cookieOverride = null, referrerToken = '') {
   let cookie = cookieOverride || sessionCookies.get(base + viewerId);
   if (!cookie) {
     const session = await fetch(base + '/api/session');
-    const sessionData = await session.json();
     cookie = (session.headers.get('set-cookie') || '').split(';')[0];
     sessionCookies.set(base + viewerId, cookie);
-    sessionReferralTokens.set(base + viewerId, sessionData.referralToken);
   }
   return fetch(base + '/api/contribute', { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ color, referrerToken }) });
 }
@@ -66,9 +63,13 @@ test('public referral tokens are opaque and do not expose the private session id
   const cookie = (response.headers.get('set-cookie') || '').split(';')[0];
   const sessionId = decodeURIComponent(cookie.split('=')[1]);
   assert.equal(response.status, 200);
-  assert.match(data.referralToken, /^[A-Za-z0-9_-]{40,100}$/);
-  assert.notEqual(data.referralToken, sessionId);
-  assert.deepEqual(Object.keys(data).sort(), ['ok', 'referralToken']);
+  assert.deepEqual(data, { ok: true });
+
+  const linkResponse = await fetch(base + '/api/referral-link', { headers: { cookie } });
+  const linkData = await linkResponse.json();
+  assert.equal(linkResponse.status, 200);
+  assert.match(linkData.referralToken, /^[A-Za-z0-9_-]{40,100}$/);
+  assert.notEqual(linkData.referralToken, sessionId);
 }));
 
 test('the heart exposes exactly 1,368 valid pixel indices', () => {
@@ -117,7 +118,9 @@ test('a referral is counted only after the invited visitor contributes successfu
   const referrerContribution = await contribute(base, referrerLocalId);
   assert.equal(referrerContribution.status, 201);
   const referrerCookie = sessionCookies.get(base + referrerLocalId);
-  const referrerToken = sessionReferralTokens.get(base + referrerLocalId);
+  const tokenResponse = await fetch(base + '/api/referral-link', { headers: { cookie: referrerCookie } });
+  const referrerToken = (await tokenResponse.json()).referralToken;
+  assert.equal(tokenResponse.status, 200);
   assert.match(referrerToken, /^[A-Za-z0-9_-]{40,100}$/);
 
   const early = await fetch(base + '/api/referral', {
