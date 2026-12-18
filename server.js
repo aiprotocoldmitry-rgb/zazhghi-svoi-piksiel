@@ -26,7 +26,7 @@ async function savePhoto(buffer, contentType) {
   return objectKey;
 }
 
-const HEART_CAPACITY = 100;
+const HEART_CAPACITY = 1368;
 const HEART_MAX_CELL_INDEX = HEART_CAPACITY;
 function insideHeart(x, y) {
   const nx = (x - 320) / 210;
@@ -98,6 +98,18 @@ export async function createStore(pool) {
         ALTER TABLE contributions
           ADD CONSTRAINT contributions_cell_index_range_v3
           CHECK (cell_index >= 0 AND cell_index < 100);
+      END IF;
+    END; $migration$;
+  `);
+  await pool.query(`
+    DO $migration$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v4') THEN
+        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_range_v3;
+        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_check;
+        ALTER TABLE contributions
+          ADD CONSTRAINT contributions_cell_index_range_v4
+          CHECK (cell_index >= 0 AND cell_index < 1368);
       END IF;
     END; $migration$;
   `);
