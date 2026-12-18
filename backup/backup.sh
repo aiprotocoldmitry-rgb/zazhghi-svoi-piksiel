@@ -24,12 +24,36 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# When RESTORE_TEST_KEY is set, validate an existing archived dump by
-# restoring it into a disposable local PostgreSQL cluster in this container.
-if [ -n "${RESTORE_TEST_KEY:-}" ]; then
-  echo "Downloading existing backup for isolated restore test: $RESTORE_TEST_KEY"
+# Verify the newest existing archive on every run. RESTORE_TEST_KEY can still
+# override the selection for an explicitly requested historical restore test.
+restore_key="${RESTORE_TEST_KEY:-}"
+if [ -z "$restore_key" ]; then
+  latest_backup="$(aws --endpoint-url "$BACKUP_S3_ENDPOINT" --region "$BACKUP_S3_REGION" \
+    s3 ls "s3://$BACKUP_S3_BUCKET/postgres/daily/" | awk 'NF == 4 { print $4 }' \
+    | grep -E '^pixel-heart-postgres-[0-9]{8}T[0-9]{6}Z\.dump
+
+echo "Starting PostgreSQL logical backup: $timestamp"
+pg_dump --format=custom --no-owner --no-acl --file="$file" "$DATABASE_URL"
+test -s "$file"
+pg_restore --list "$file" >/dev/null
+
+aws --endpoint-url "$BACKUP_S3_ENDPOINT" --region "$BACKUP_S3_REGION" \
+  s3 cp "$file" "s3://$BACKUP_S3_BUCKET/$key" --only-show-errors
+
+aws --endpoint-url "$BACKUP_S3_ENDPOINT" --region "$BACKUP_S3_REGION" \
+  s3api head-object --bucket "$BACKUP_S3_BUCKET" --key "$key" >/dev/null
+
+echo "Backup uploaded and verified: $key ($(stat -c%s "$file") bytes)"
+ | sort | tail -n 1 || true)"
+  if [ -n "$latest_backup" ]; then
+    restore_key="postgres/daily/$latest_backup"
+  fi
+fi
+
+if [ -n "$restore_key" ]; then
+  echo "Downloading latest backup for isolated restore test: $restore_key"
   aws --endpoint-url "$BACKUP_S3_ENDPOINT" --region "$BACKUP_S3_REGION" \
-    s3 cp "s3://$BACKUP_S3_BUCKET/$RESTORE_TEST_KEY" "$restore_file" --only-show-errors
+    s3 cp "s3://$BACKUP_S3_BUCKET/$restore_key" "$restore_file" --only-show-errors
   test -s "$restore_file"
   pg_restore --list "$restore_file" >/dev/null
 
@@ -43,6 +67,8 @@ if [ -n "${RESTORE_TEST_KEY:-}" ]; then
   echo "RESTORE TEST PASSED: archived dump restored into isolated PostgreSQL; user tables: $table_count"
   pg_ctl -D "$restore_dir" -m fast -w stop >/dev/null
   rm -rf "$restore_dir"
+else
+  echo "No previous archive found; skipping restore verification for the first backup."
 fi
 
 echo "Starting PostgreSQL logical backup: $timestamp"
