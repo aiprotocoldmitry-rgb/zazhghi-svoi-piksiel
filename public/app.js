@@ -66,33 +66,6 @@ function buildHeart(){
   frag.append(ribbon);
   svg.append(frag);
 }
-function buildHeart(){
-  const frag = document.createDocumentFragment();
-  for(let row=0; row<ROWS; row++) for(let col=0; col<COLS; col++){
-    const isTopRow = row < TOP_ROWS;
-    const logicalRow = isTopRow ? row : row - TOP_ROWS;
-    const index = isTopRow ? OLD_CELL_COUNT + row*COLS + col : logicalRow*COLS + col;
-    const centerY = isTopRow ? -50 + row*CELL : 10 + logicalRow*CELL;
-    const x = 5 + col*CELL, y = centerY - CELL/2;
-    if(!insideHeart(x+CELL/2,y+CELL/2)) continue;
-    centers.push({index,x:x+CELL/2,y:y+CELL/2});
-    const rect = document.createElementNS(NS,'rect');
-    rect.setAttribute('x',x);rect.setAttribute('y',y);rect.setAttribute('width',CELL-1);rect.setAttribute('height',CELL-1);rect.setAttribute('rx','2');rect.setAttribute('class','cell');rect.dataset.index=index;rect.setAttribute('fill','#160d16');rect.setAttribute('tabindex','0');rect.setAttribute('role','button');rect.setAttribute('aria-label',`Ячейка ${index+1}`);
-    rect.addEventListener('click',()=>contribute(index));
-    rect.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();contribute(index)}});
-    frag.append(rect);
-  }
-  svg.append(frag);
-  if(centers.length){
-    const left=Math.min(...centers.map(p=>p.x-4.5));
-    const right=Math.max(...centers.map(p=>p.x+4.5));
-    const top=Math.min(...centers.map(p=>p.y-4.5));
-    const bottom=Math.max(...centers.map(p=>p.y+4.5));
-    const pad=18;
-    svg.setAttribute('viewBox',`${left-pad} ${top-pad} ${right-left+pad*2} ${bottom-top+pad*2}`);
-    svg.setAttribute('preserveAspectRatio','xMidYMid meet');
-  }
-}
 function toast(message){toastEl.textContent=message;toastEl.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>toastEl.classList.remove('show'),3000)}
 function blend(hexes){
   if(!hexes.length)return '#65394f';
