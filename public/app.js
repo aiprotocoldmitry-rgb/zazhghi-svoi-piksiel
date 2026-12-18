@@ -6,6 +6,11 @@ const hintEl = document.querySelector('#hint');
 const toastEl = document.querySelector('#toast');
 const recentList = document.querySelector('#recent-list');
 const storyList = document.querySelector('#story-list');
+const storyUpload = document.querySelector('#story-upload');
+const storyUploadHint = document.querySelector('#story-upload-hint');
+const storyPhotoInput = document.querySelector('#story-photo');
+const storyUploadButton = document.querySelector('#story-upload-button');
+const storyUploadStatus = document.querySelector('#story-upload-status');
 const NS = 'http://www.w3.org/2000/svg';
 const COLS = 64, ROWS = 41, CELL = 10, HEART_CAPACITY = 1368;
 function insideHeart(x,y){
@@ -89,6 +94,10 @@ function buildHeart(){
   svg.append(frag);
 }
 function toast(message){toastEl.textContent=message;toastEl.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>toastEl.classList.remove('show'),3000)}
+function updateStoryUploadVisibility(){
+  if(storyUpload)storyUpload.hidden=!contributed;
+  if(storyUploadHint)storyUploadHint.hidden=contributed;
+}
 function blend(hexes){
   if(!hexes.length)return '#65394f';
   const sums=[0,0,0];let total=0;
@@ -163,11 +172,32 @@ async function contribute(){
     const r=await fetch('/api/contribute',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({color:selectedColor,referrerToken:pendingReferrerId})});
     const result=await r.json();
     if(!r.ok){if(r.status===409&&!result.full&&result.code!=='CELL_TAKEN'){contributed=true;localStorage.setItem('pixel-heart-contributed','1');participateButton.disabled=true;participateButton.textContent='Ты уже участвуешь';}if(result.full||result.code==='CELL_TAKEN'){await refresh();}throw new Error(result.error||'Не удалось сохранить вклад.');}
-    contributed=true;localStorage.setItem('pixel-heart-contributed','1');participateButton.disabled=true;participateButton.textContent='Ты уже участвуешь';pendingReferrerId='';localStorage.removeItem('pixel-heart-pending-referrer');hintEl.textContent='Ты стал частью общего сердца. Спасибо!';toast('Твой цвет теперь в общем сердце ❤️');await refresh();
+    contributed=true;localStorage.setItem('pixel-heart-contributed','1');updateStoryUploadVisibility();participateButton.disabled=true;participateButton.textContent='Ты уже участвуешь';pendingReferrerId='';localStorage.removeItem('pixel-heart-pending-referrer');hintEl.textContent='Ты стал частью общего сердца. Спасибо!';toast('Твой цвет теперь в общем сердце ❤️');await refresh();
   }catch(e){hintEl.textContent='Выбери цвет, чтобы зажечь свой пиксель';toast(e.message||'Ошибка соединения. Попробуй ещё раз.');}
   finally{submittingContribution=false;document.querySelectorAll('.swatch').forEach(button=>button.disabled=contributed||heartFull);}
 }
 document.querySelectorAll('.swatch').forEach(button=>button.addEventListener('click',()=>{selectedColor=button.dataset.color;document.querySelectorAll('.swatch').forEach(b=>b.classList.toggle('active',b===button));if(participationStarted&&!contributed){hintEl.textContent='Зажигаем твой пиксель…';contribute();}}));
+storyUploadButton?.addEventListener('click',async()=>{
+  const file=storyPhotoInput?.files?.[0];
+  if(!file){toast('Сначала выбери фотографию.');return;}
+  if(file.size>10*1024*1024){toast('Размер фотографии не должен превышать 10 МБ.');return;}
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)){toast('Поддерживаются JPEG, PNG и WebP.');return;}
+  storyUploadButton.disabled=true;
+  storyUploadStatus.textContent='Загружаем фотографию…';
+  try{
+    await ensureSession();
+    const response=await fetch('/api/story/upload',{method:'POST',headers:{'content-type':file.type},body:file});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error||'Не удалось загрузить фотографию.');
+    storyPhotoInput.value='';
+    storyUploadStatus.textContent='Фотография добавлена в общую историю ❤️';
+    await refreshStory();
+  }catch(error){
+    storyUploadStatus.textContent=error.message||'Ошибка загрузки. Попробуй ещё раз.';
+  }finally{
+    storyUploadButton.disabled=false;
+  }
+});
 const participateButton=document.querySelector('#participate');
 participateButton.addEventListener('click',()=>{
   if(checkingContributionStatus){toast('Проверяем твой вклад…');return;}
@@ -193,6 +223,7 @@ inviteButton.addEventListener('click',async()=>{
 });
 contributed=localStorage.getItem('pixel-heart-contributed')==='1';
 if(contributed)hintEl.textContent='Твой вклад уже хранится в сердце';
+updateStoryUploadVisibility();
 async function checkContributionStatus(){
   try{
     await ensureSession();
@@ -202,6 +233,7 @@ async function checkContributionStatus(){
   checkingContributionStatus=false;
   participateButton.disabled=contributed||heartFull;
   if(contributed){participateButton.textContent='Ты уже участвуешь';hintEl.textContent='Твой вклад уже хранится в сердце';document.querySelectorAll('.swatch').forEach(button=>button.disabled=true);}
+  updateStoryUploadVisibility();
   else if(heartFull){participateButton.textContent='Сердце заполнено';}
 }
 buildHeart();refresh();checkContributionStatus();setInterval(refresh,15000);
