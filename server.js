@@ -280,7 +280,7 @@ function readCookie(req, name) {
   return '';
 }
 function setSessionCookie(res, sessionId) {
-  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  const secure = process.env.NODE_ENV === 'production' || process.env.RAILWAY_ENVIRONMENT ? '; Secure' : '';
   res.setHeader('Set-Cookie', 'pixel-heart-session=' + encodeURIComponent(sessionId) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000' + secure);
 }
 async function ensureWebSession(req, res, store, legacyViewerId = '') {
