@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createPool, createStore } from '../server.js';
 
-test('Postgres migrates old heart records to the 1,368-pixel capacity', { skip: !process.env.DATABASE_URL }, async () => {
+test('Postgres migrates old heart records to the 100-pixel capacity', { skip: !process.env.DATABASE_URL }, async () => {
   const pool = await createPool();
   try {
     await pool.query(`
@@ -20,41 +20,42 @@ test('Postgres migrates old heart records to the 1,368-pixel capacity', { skip: 
     await pool.query(
       `INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color)
        SELECT 'legacy:visitor:' || n, 'web', 'visitor-' || n, 1000 + n, '#ff3b70'
-       FROM generate_series(0, 119) AS n`
+       FROM generate_series(0, 59) AS n`
     );
 
     const store = await createStore(pool);
     const migrated = await store.aggregate();
-    assert.equal(migrated.length, 120);
+    assert.equal(migrated.length, 60);
     assert.equal(migrated[0].cellIndex, 0);
-    assert.equal(migrated.at(-1).cellIndex, 119);
-    assert.equal(await store.count(), 120);
+    assert.equal(migrated.at(-1).cellIndex, 59);
+    assert.equal(await store.count(), 60);
 
-    const allocated = await Promise.all(
-      Array.from({ length: 100 }, (_, index) =>
-        store.add('test:visitor:' + index, '#53d6a5')
-      )
-    );
-    const allCells = [...Array.from({ length: 120 }, (_, index) => index), ...allocated];
-    assert.equal(new Set(allCells).size, 220);
-    assert.equal(await store.count(), 220);
-
-    await store.add('web:inviter', '#ff3b70', 'web', 'inviter');
+    const referralCells = [];
+    referralCells.push(await store.add('web:inviter', '#ff3b70', 'web', 'inviter'));
     const referralToken = await store.createReferralToken('web:inviter');
     const referralTokenHash = createHash('sha256').update(referralToken).digest('hex');
-    await store.add('web:invited', '#42bfff', 'web', 'invited', referralTokenHash);
+    referralCells.push(await store.add('web:invited', '#42bfff', 'web', 'invited', referralTokenHash));
     assert.equal(await store.referralCount('web:inviter'), 1);
 
     const lateToken = await store.createReferralToken('web:late-inviter');
     const lateTokenHash = createHash('sha256').update(lateToken).digest('hex');
-    await store.add('web:late-invited', '#42bfff', 'web', 'late-invited', lateTokenHash);
+    referralCells.push(await store.add('web:late-invited', '#42bfff', 'web', 'late-invited', lateTokenHash));
     assert.equal(await store.referralCount('web:late-inviter'), 0);
-    await store.add('web:late-inviter', '#ff3b70', 'web', 'late-inviter');
+    referralCells.push(await store.add('web:late-inviter', '#ff3b70', 'web', 'late-inviter'));
     assert.equal(await store.referralCount('web:late-inviter'), 0);
+
+    const allocated = await Promise.all(
+      Array.from({ length: 36 }, (_, index) =>
+        store.add('test:visitor:' + index, '#53d6a5')
+      )
+    );
+    const allCells = [...Array.from({ length: 60 }, (_, index) => index), ...referralCells, ...allocated];
+    assert.equal(new Set(allCells).size, 100);
+    assert.equal(await store.count(), 100);
 
     await assert.rejects(
       pool.query(
-        "INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color) VALUES ('invalid:cell','web','invalid',1368,'#ff0000')"
+        "INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color) VALUES ('invalid:cell','web','invalid',100,'#ff0000')"
       ),
       error => error.code === '23514'
     );
