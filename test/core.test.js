@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createHash, randomBytes } from 'node:crypto';
 import { createAppServer, getValidHeartCellIndices, isAllowedVkPhotoUrl, isValidHeartCell, isValidImageBuffer } from '../server.js';
 
-const CAPACITY = 1368;
+const CAPACITY = 100;
 
 function memoryStore() {
   const rows = new Map();
@@ -163,7 +163,7 @@ test('public referral tokens are opaque and do not expose the private session id
   assert.notEqual(linkData.referralToken, sessionId);
 }));
 
-test('the heart exposes exactly 1,368 valid pixel indices', () => {
+test('the heart exposes exactly 100 valid pixel indices', () => {
   const indices = getValidHeartCellIndices();
   assert.equal(indices.length, CAPACITY);
   assert.equal(new Set(indices).size, CAPACITY);
@@ -175,7 +175,7 @@ test('the heart exposes exactly 1,368 valid pixel indices', () => {
   assert.equal(isValidHeartCell(-1), false);
 });
 
-test('automatically assigns all 1,368 pixels and rejects the next participant', async () => withServer(async base => {
+test('automatically assigns all 100 pixels and rejects the next participant', async () => withServer(async base => {
   const assigned = [];
   for (let i = 1; i <= CAPACITY; i++) {
     const response = await contribute(base, String(i).padStart(32, '0'));
@@ -272,21 +272,25 @@ test('concurrent participants receive different pixels automatically', async () 
   assert.equal(new Set(indices).size,25);
 }));
 
-test('the visible 64 by 41 heart geometry contains exactly 1,368 cells', async () => {
+test('the visible 20 by 13 heart geometry contains exactly 100 complete cells', async () => {
   const source = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
-  assert.match(source, /COLS\s*=\s*64/);
-  assert.match(source, /ROWS\s*=\s*41/);
-  assert.match(source, /HEART_CAPACITY\s*=\s*1368/);
+  assert.match(source, /COLS\s*=\s*20/);
+  assert.match(source, /ROWS\s*=\s*13/);
+  assert.match(source, /CELL\s*=\s*32/);
+  assert.match(source, /HEART_CAPACITY\s*=\s*100/);
   const insideHeart = (x, y) => {
-    const nx = (x - 320) / 210;
-    const ny = (205 - y) / 185;
+    const nx = (x - 320) / 175;
+    const ny = (204 - y) / 147;
     return Math.pow(nx * nx + ny * ny - 1, 3) - nx * nx * ny * ny * ny <= 0;
   };
-  let visibleCells = 0;
-  for (let row = 0; row < 41; row++) {
-    for (let col = 0; col < 64; col++) {
-      if (insideHeart(col * 10 + 5, row * 10 + 5)) visibleCells++;
+  const cells = [];
+  for (let row = 0; row < 13; row++) {
+    for (let col = 0; col < 20; col++) {
+      if (insideHeart(col * 32 + 16, row * 32 + 16)) cells.push({ row, col });
     }
   }
-  assert.equal(visibleCells, CAPACITY);
+  assert.equal(cells.length, CAPACITY);
+  assert.equal(Math.min(...cells.map(cell => cell.row)), 0);
+  assert.equal(Math.max(...cells.map(cell => cell.row)), 10);
+  assert.match(source, /viewBox','0 0 640 416/);
 });
