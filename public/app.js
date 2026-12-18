@@ -21,26 +21,26 @@ const viewerId = getViewerId();
 let submittingContribution = false;
 let heartFull = false;
 
-let sessionReferralId = '';
+let sessionReferralToken = '';
 const inviteUrl = new URL(location.href);
 const incomingReferrerId = inviteUrl.searchParams.get('ref');
-if(incomingReferrerId && /^[a-f0-9-]{16,80}$/i.test(incomingReferrerId)){
+if(incomingReferrerId && /^[A-Za-z0-9_-]{40,100}$/.test(incomingReferrerId)){
   localStorage.setItem('pixel-heart-pending-referrer', incomingReferrerId);
   inviteUrl.searchParams.delete('ref');
   history.replaceState({},'',inviteUrl.pathname+inviteUrl.search+inviteUrl.hash);
 }
 let pendingReferrerId = localStorage.getItem('pixel-heart-pending-referrer') || '';
-async function getSessionReferralId(){
-  if(sessionReferralId)return sessionReferralId;
+async function getSessionReferralToken(){
+  if(sessionReferralToken)return sessionReferralToken;
   const response=await fetch('/api/session');
   if(!response.ok)throw new Error('Не удалось создать сессию.');
   const data=await response.json();
-  sessionReferralId=data.referralId;
-  if(pendingReferrerId===sessionReferralId){
+  sessionReferralToken=data.referralToken;
+  if(pendingReferrerId===sessionReferralToken){
     pendingReferrerId='';
     localStorage.removeItem('pixel-heart-pending-referrer');
   }
-  return sessionReferralId;
+  return sessionReferralToken;
 }
 function buildHeart(){
   const frag = document.createDocumentFragment();
@@ -152,8 +152,8 @@ async function contribute(){
   document.querySelectorAll('.swatch').forEach(button=>button.disabled=true);
   hintEl.textContent='Зажигаем твой пиксель…';
   try{
-    await getSessionReferralId();
-    const r=await fetch('/api/contribute',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({color:selectedColor,referrerId:pendingReferrerId})});
+    await getSessionReferralToken();
+    const r=await fetch('/api/contribute',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({color:selectedColor,referrerToken:pendingReferrerId})});
     const result=await r.json();
     if(!r.ok){if(r.status===409&&!result.full&&result.code!=='CELL_TAKEN'){contributed=true;localStorage.setItem('pixel-heart-contributed','1');participateButton.disabled=true;participateButton.textContent='Ты уже участвуешь';}if(result.full||result.code==='CELL_TAKEN'){await refresh();}throw new Error(result.error||'Не удалось сохранить вклад.');}
     contributed=true;localStorage.setItem('pixel-heart-contributed','1');participateButton.disabled=true;participateButton.textContent='Ты уже участвуешь';pendingReferrerId='';localStorage.removeItem('pixel-heart-pending-referrer');hintEl.textContent='Ты стал частью общего сердца. Спасибо!';toast('Твой цвет теперь в общем сердце ❤️');await refresh();
@@ -174,9 +174,9 @@ participateButton.addEventListener('click',()=>{
 });
 const inviteButton=document.querySelector('#invite');
 inviteButton.addEventListener('click',async()=>{
-  let referralId;
-  try{referralId=await getSessionReferralId();}catch{toast('Не удалось подготовить ссылку. Попробуй ещё раз.');return;}
-  const personalUrl=new URL(location.href);personalUrl.searchParams.set('ref',referralId);
+  let referralToken;
+  try{referralToken=await getSessionReferralToken();catch{toast('Не удалось подготовить ссылку. Попробуй ещё раз.');return;}
+  const personalUrl=new URL(location.href);personalUrl.searchParams.set('ref',referralToken);
   const shareData={title:'Зажги свой пиксель',text:'Оставь свой цвет в общем сердце. Вместе мы создаём одно большое сердце.',url:personalUrl.toString()};
   try{
     if(navigator.share){await navigator.share(shareData);return;}
@@ -188,7 +188,7 @@ contributed=localStorage.getItem('pixel-heart-contributed')==='1';
 if(contributed)hintEl.textContent='Твой вклад уже хранится в сердце';
 async function checkContributionStatus(){
   try{
-    await getSessionReferralId();
+    await getSessionReferralToken();
     const response=await fetch('/api/contribution-status');
     if(response.ok){const result=await response.json();contributed=Boolean(result.contributed);if(contributed)localStorage.setItem('pixel-heart-contributed','1');}
   }catch{}
