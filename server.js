@@ -437,6 +437,30 @@ async function telegramCall(token, method, payload) {
   if (!response.ok || !result.ok) throw new Error('Telegram API request failed: ' + method);
   return result.result;
 }
+let telegramWebhookReady = false;
+async function registerTelegramWebhook() {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  const host = process.env.RAILWAY_PUBLIC_DOMAIN;
+  if (!token || !secret || !host) return false;
+  const url = 'https://' + host + '/api/telegram/webhook';
+  try {
+    await telegramCall(token, 'setWebhook', { url, secret_token: secret, allowed_updates: ['message','callback_query'], drop_pending_updates: false });
+    await telegramCall(token, 'setMyCommands', { commands: [
+      { command: 'start', description: 'Открыть общее сердце' },
+      { command: 'participate', description: 'Зажечь свой пиксель' },
+      { command: 'link', description: 'Связать аккаунты сайта и Telegram' },
+      { command: 'invite', description: 'Пригласить друга' }
+    ] });
+    telegramWebhookReady = true;
+    console.log('Telegram webhook configured.');
+    return true;
+  } catch (error) {
+    telegramWebhookReady = false;
+    console.error('Telegram webhook configuration failed:', error.message);
+    return false;
+  }
+}
 function telegramColorKeyboard() {
   const colors = [
     ['Рубин','#ff3b70'],['Янтарь','#ff8a3d'],['Золото','#ffd447'],
@@ -493,7 +517,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
 
       if (req.method === 'GET' && url.pathname === '/api/integrations') {
         return send(res, 200, {
-          telegram: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_WEBHOOK_SECRET),
+          telegram: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_WEBHOOK_SECRET && telegramWebhookReady),
           vk: Boolean(process.env.VK_GROUP_TOKEN && process.env.VK_CALLBACK_SECRET && process.env.VK_CONFIRMATION_CODE)
         });
       }
@@ -786,6 +810,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const app = createAppServer({ store });
   const address = await app.listen();
   console.log('Зажги свой пиксель запущен на порту ' + address.port);
+  await registerTelegramWebhook();
   const shutdown = async () => { await app.close(); await store.close(); process.exit(0); };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
