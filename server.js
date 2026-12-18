@@ -293,12 +293,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
         return send(res, 200, { contributed: await store.hasContributed('web:' + sessionId) });
       }
       if (req.method === 'POST' && url.pathname === '/api/referral') {
-        const input = await body(req);
-        const viewerId = String(input.viewerId || '');
-        const referrerId = String(input.referrerId || '');
-        if (!/^[a-f0-9-]{16,80}$/i.test(viewerId) || !/^[a-f0-9-]{16,80}$/i.test(referrerId)) return send(res, 400, { error: 'Некорректная ссылка приглашения.' });
-        const recorded = await store.recordReferral('web:' + referrerId, 'web:' + viewerId);
-        return send(res, 200, { ok: true, recorded });
+        return send(res, 410, { error: 'Приглашение засчитывается только после успешного участия.' });
       }
       if (req.method === 'GET' && url.pathname === '/api/referral-count') {
         const viewerId = String(url.searchParams.get('viewerId') || '');
