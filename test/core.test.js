@@ -58,6 +58,16 @@ async function referralCount(base, cookie) {
   return response.json();
 }
 
+test('API responses include browser security headers and malformed cookies do not crash requests', async () => withServer(async base => {
+  const response = await fetch(base + '/api/contribution-status', { headers: { cookie: 'pixel-heart-session=%E0%A4%A' } });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(response.headers.get('x-frame-options'), 'DENY');
+  assert.equal(response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.match(response.headers.get('content-security-policy') || '', /frame-ancestors 'none'/);
+  assert.equal((await response.json()).contributed, false);
+}));
+
 test('the photo story endpoint returns an empty collection when no photos exist', async () => withServer(async base => {
   const response = await fetch(base + '/api/story');
   assert.equal(response.status, 200);
