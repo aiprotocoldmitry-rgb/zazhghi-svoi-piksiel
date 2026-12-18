@@ -59,6 +59,17 @@ function insideHeart(x, y) {
   return Math.pow(nx * nx + ny * ny - 1, 3) - nx * nx * ny * ny * ny <= 0;
 }
 
+export function isAllowedVkPhotoUrl(value) {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    return url.protocol === 'https:' &&
+      (host === 'vk.com' || host.endsWith('.vk.com') || host === 'userapi.com' || host.endsWith('.userapi.com'));
+  } catch {
+    return false;
+  }
+}
+
 export function isValidHeartCell(index) {
   return Number.isSafeInteger(index) && index >= 0 && index < HEART_CAPACITY;
 }
@@ -325,7 +336,8 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
           const sizes = attachment?.photo?.sizes || [];
           const best = sizes.sort((a,b) => (b.width*b.height)-(a.width*a.height))[0];
           if (best?.url) {
-            const download = await fetch(best.url);
+            if (!isAllowedVkPhotoUrl(best.url)) return send(res, 400, 'Invalid VK photo URL.', 'text/plain; charset=utf-8');
+            const download = await fetch(best.url, { redirect: 'error' });
             if (!download.ok) throw new Error('VK photo download failed.');
             const contentType = (download.headers.get('content-type') || 'image/jpeg').split(';')[0].toLowerCase();
             const objectKey = await savePhoto(await readImageResponse(download), contentType);
