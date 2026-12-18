@@ -7,6 +7,9 @@ const ROOT = fileURLToPath(new URL('.', import.meta.url));
 
 const HEART_COLS = 64;
 const HEART_ROWS = 41;
+const HEART_TOP_ROWS = 6;
+const HEART_OLD_CELL_COUNT = HEART_COLS * HEART_ROWS;
+const HEART_MAX_CELL_INDEX = HEART_OLD_CELL_COUNT + HEART_COLS * HEART_TOP_ROWS;
 function insideHeart(x, y) {
   const nx = (x - 320) / 210;
   const ny = (205 - y) / 185;
@@ -14,10 +17,13 @@ function insideHeart(x, y) {
 }
 
 export function isValidHeartCell(index) {
-  if (!Number.isSafeInteger(index) || index < 0 || index >= HEART_COLS * HEART_ROWS) return false;
-  const col = index % HEART_COLS;
-  const row = Math.floor(index / HEART_COLS);
-  return insideHeart(10 + col * 10, 10 + row * 10);
+  if (!Number.isSafeInteger(index) || index < 0 || index >= HEART_MAX_CELL_INDEX) return false;
+  const isTopRow = index >= HEART_OLD_CELL_COUNT;
+  const mappedIndex = isTopRow ? index - HEART_OLD_CELL_COUNT : index;
+  const col = mappedIndex % HEART_COLS;
+  const row = Math.floor(mappedIndex / HEART_COLS);
+  const y = isTopRow ? -50 + row * 10 : 10 + row * 10;
+  return insideHeart(10 + col * 10, y);
 }
 
 export function getValidHeartCellIndices() {
@@ -49,6 +55,17 @@ export async function createStore(pool) {
     );
     CREATE INDEX IF NOT EXISTS idx_contributions_cell ON contributions(cell_index);
     CREATE INDEX IF NOT EXISTS idx_contributions_platform_user ON contributions(platform, external_user_id);
+  `);
+  await pool.query(`
+    DO $
+    BEGIN
+      IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_check') THEN
+        ALTER TABLE contributions DROP CONSTRAINT contributions_cell_index_check;
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v2') THEN
+        ALTER TABLE contributions ADD CONSTRAINT contributions_cell_index_range_v2 CHECK (cell_index >= 0 AND cell_index < 3008);
+      END IF;
+    END $;
   `);
   return {
     async health() { await pool.query('SELECT 1'); },
