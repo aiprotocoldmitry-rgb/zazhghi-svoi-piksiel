@@ -3,6 +3,7 @@ const countEl = document.querySelector('#count');
 const statusEl = document.querySelector('#status');
 const hintEl = document.querySelector('#hint');
 const toastEl = document.querySelector('#toast');
+const recentList = document.querySelector('#recent-list');
 const NS = 'http://www.w3.org/2000/svg';
 const COLS = 64, ROWS = 41, CELL = 10;
 let selectedColor = '#ff3b70';
@@ -43,11 +44,30 @@ function blend(hexes){
   return '#'+sums.map(v=>Math.round(v/total).toString(16).padStart(2,'0')).join('');
 }
 function render(data){
-  countEl.textContent=Number(data.participants).toLocaleString('ru-RU');
+  const participants=Number(data.participants);
+  countEl.textContent=participants.toLocaleString('ru-RU');
+  svg.classList.toggle('lit',participants>0);
+  document.documentElement.style.setProperty('--heart-energy',String(Math.min(1,participants/100)));
   const groups=new Map();for(const item of data.cells){if(!groups.has(item.cellIndex))groups.set(item.cellIndex,[]);groups.get(item.cellIndex).push(item)}
   svg.querySelectorAll('.cell').forEach(cell=>{const items=groups.get(Number(cell.dataset.index));if(items){cell.setAttribute('fill',blend(items));cell.style.filter='drop-shadow(0 0 2px '+blend(items)+')';cell.style.opacity='1'} });
 }
-async function refresh(){try{const r=await fetch('/api/heart');if(!r.ok)throw new Error();render(await r.json());statusEl.textContent='Сердце онлайн';}catch{statusEl.textContent='Нет связи с сервером';}}
+const colorNames={'#ff3b70':'рубин',' #ff8a3d':'янтарь','#ff8a3d':'янтарь','#ffd447':'золото','#53d6a5':'изумруд','#42bfff':'лазурь','#8d73ff':'аметист','#f3f0e8':'жемчуг'};
+async function refreshRecent(){
+  if(!recentList)return;
+  try{
+    const response=await fetch('/api/recent');if(!response.ok)throw new Error();
+    const data=await response.json();
+    recentList.replaceChildren();
+    if(!data.recent?.length){recentList.innerHTML='<span class="recent-empty">Первые цвета скоро появятся здесь</span>';return;}
+    for(const item of data.recent){
+      const chip=document.createElement('span');chip.className='recent-chip';
+      const dot=document.createElement('i');dot.className='recent-dot';dot.style.background=item.color;dot.style.color=item.color;
+      const label=document.createElement('span');label.textContent='Инкогнито · '+(colorNames[item.color]||'свой цвет');
+      chip.append(dot,label);recentList.append(chip);
+    }
+  }catch{recentList.innerHTML='<span class="recent-empty">Лента временно недоступна</span>';}
+}
+async function refresh(){try{const r=await fetch('/api/heart');if(!r.ok)throw new Error();render(await r.json());statusEl.textContent='Сердце онлайн';await refreshRecent();}catch{statusEl.textContent='Нет связи с сервером';}}
 async function contribute(cellIndex){
   if(contributed){toast('Твой вклад уже здесь ❤️');return;}
   hintEl.textContent='Сохраняем твой цвет…';
