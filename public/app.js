@@ -46,6 +46,10 @@ function buildHeart(){
       rect.setAttribute('fill','#160d16');
       rect.setAttribute('aria-label',`Пиксель ${cellIndex+1} из 100`);
       frag.append(rect);
+      const facet = document.createElementNS(NS,'path');
+      facet.setAttribute('class','cell-facet');
+      facet.setAttribute('d',`M ${col*CELL+4} ${row*CELL+4} L ${col*CELL+CELL-4} ${row*CELL+4} L ${col*CELL+CELL/2} ${row*CELL+CELL/2} Z M ${col*CELL+4} ${row*CELL+4} L ${col*CELL+CELL/2} ${row*CELL+CELL/2} L ${col*CELL+4} ${row*CELL+CELL-4} Z`);
+      frag.append(facet);
       index++;
     }
   }
@@ -161,6 +165,8 @@ contributed=localStorage.getItem('pixel-heart-contributed')==='1';
 if(contributed)hintEl.textContent='Твой вклад уже хранится в сердце';
 async function checkContributionStatus(){
   try{
+    const sessionResponse=await fetch('/api/session?viewerId='+encodeURIComponent(viewerId));
+    if(!sessionResponse.ok)throw new Error('Не удалось создать сессию.');
     const response=await fetch('/api/contribution-status?viewerId='+encodeURIComponent(viewerId));
     if(response.ok){const result=await response.json();contributed=Boolean(result.contributed);if(contributed)localStorage.setItem('pixel-heart-contributed','1');}
   }catch{}

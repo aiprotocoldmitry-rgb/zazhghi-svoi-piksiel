@@ -15,3 +15,6 @@
 .ribbon{fill:none;stroke:#e51f50;stroke-width:6;stroke-linecap:round;stroke-linejoin:round;opacity:.76;filter:drop-shadow(0 0 5px #ff174d) drop-shadow(0 0 12px #a60032);pointer-events:none}.cell{stroke:#9b4964;stroke-width:1.2}.cell[aria-disabled=true]{stroke:#ffffff42}
 
 .swatch:disabled{opacity:.55;cursor:wait}.cell{cursor:default;pointer-events:none}.top span{font-size:10px;font-weight:700;letter-spacing:.24em;color:#ff789b;text-shadow:0 0 12px #ff3b7055}
+
+.cell-facet{fill:#fff;fill-opacity:.07;stroke:#fff;stroke-opacity:.12;stroke-width:.45;pointer-events:none}.ribbon{stroke-dasharray:18 11;animation:ribbonFlow 12s linear infinite}@keyframes ribbonFlow{to{stroke-dashoffset:-290}}
+@media(prefers-reduced-motion:reduce){.ticker-track,.ribbon,#heart.lit{animation:none!important}}
