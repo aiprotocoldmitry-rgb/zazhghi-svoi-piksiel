@@ -5,4 +5,5 @@ RUN apt-get update \
 WORKDIR /backup
 COPY backup.sh /backup/backup.sh
 RUN chmod 0755 /backup/backup.sh
+USER postgres
 ENTRYPOINT ["/backup/backup.sh"]
