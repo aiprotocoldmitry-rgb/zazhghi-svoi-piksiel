@@ -294,3 +294,26 @@ test('the visible 20 by 13 heart geometry contains exactly 100 complete cells', 
   assert.equal(Math.max(...cells.map(cell => cell.row)), 11);
   assert.match(source, /viewBox','0 0 640 416/);
 });
+
+test('homepage matches the original visual, anonymity, referral and photo-story brief', async () => {
+  const [html, css, app, server] = await Promise.all([
+    readFile(new URL('../public/index.html', import.meta.url), 'utf8'),
+    readFile(new URL('../public/style.css', import.meta.url), 'utf8'),
+    readFile(new URL('../public/app.js', import.meta.url), 'utf8'),
+    readFile(new URL('../server.js', import.meta.url), 'utf8')
+  ]);
+  assert.match(css, /body\{margin:0;background:#000000/);
+  assert.match(css, /ribbonFlow/);
+  assert.match(app, /heart-pulse-duration/);
+  assert.match(app, /heart-glow/);
+  assert.match(app, /Инкогнито\. Цвет:/);
+  assert.equal((html.match(/class="swatch/g) || []).length, 8);
+  for (const color of ['#ff3b70','#b9e8ff','#f3f0e8']) assert.ok(html.includes(color));
+  assert.match(html, /Позвать друзей/);
+  assert.match(html, /ОБЩАЯ ФОТОИСТОРИЯ/);
+  assert.match(html, /гуашевое сердечко/);
+  assert.match(html, /link-code-create/);
+  assert.match(server, /\/api\/telegram\/webhook/);
+  assert.match(server, /\/api\/vk\/callback/);
+  assert.match(server, /identity_aliases/);
+});
