@@ -26,6 +26,31 @@ async function savePhoto(buffer, contentType) {
   return objectKey;
 }
 
+async function readImageResponse(response) {
+  const maxBytes = 10 * 1024 * 1024;
+  const declaredLength = Number(response.headers.get('content-length') || 0);
+  if (declaredLength > maxBytes) throw new Error('Photo must not exceed 10 MB.');
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.length > maxBytes) throw new Error('Photo must not exceed 10 MB.');
+    return buffer;
+  }
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error('Photo must not exceed 10 MB.');
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks, total);
+}
+
 const HEART_CAPACITY = 1368;
 const HEART_MAX_CELL_INDEX = HEART_CAPACITY;
 function insideHeart(x, y) {
@@ -262,8 +287,8 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
           const fileData = await fileResponse.json();
           const download = await fetch('https://api.telegram.org/file/bot' + token + '/' + fileData.result.file_path);
           if (!download.ok) throw new Error('Telegram photo download failed.');
-          const contentType = (download.headers.get('content-type') || 'image/jpeg').split(';')[0];
-          const objectKey = await savePhoto(Buffer.from(await download.arrayBuffer()), contentType);
+          const contentType = (download.headers.get('content-type') || 'image/jpeg').split(';')[0].toLowerCase();
+          const objectKey = await savePhoto(await readImageResponse(download), contentType);
           await store.addStory('telegram', String(message.from?.id || ''), objectKey, contentType);
           await fetch('https://api.telegram.org/bot' + token + '/sendMessage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: message.chat.id, text: 'Фото добавлено в общую цифровую историю ❤️' }) });
         }
@@ -285,8 +310,8 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
           if (best?.url) {
             const download = await fetch(best.url);
             if (!download.ok) throw new Error('VK photo download failed.');
-            const contentType = (download.headers.get('content-type') || 'image/jpeg').split(';')[0];
-            const objectKey = await savePhoto(Buffer.from(await download.arrayBuffer()), contentType);
+            const contentType = (download.headers.get('content-type') || 'image/jpeg').split(';')[0].toLowerCase();
+            const objectKey = await savePhoto(await readImageResponse(download), contentType);
             await store.addStory('vk', String(message.from_id || message.peer_id || ''), objectKey, contentType);
           }
         }
