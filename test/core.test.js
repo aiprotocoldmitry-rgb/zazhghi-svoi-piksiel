@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createHash, randomBytes } from 'node:crypto';
 import { createAppServer, getValidHeartCellIndices, isValidHeartCell } from '../server.js';
 
 const CAPACITY = 1368;
@@ -8,20 +9,27 @@ const CAPACITY = 1368;
 function memoryStore() {
   const rows = new Map();
   const referrals = new Map();
+  const referralTokens = new Map();
   return {
     async health() {},
     async hasContributed(key) { return rows.has(key); },
     async count() { return rows.size; },
     async referralCount(key) { return [...referrals.values()].filter(value => value === key).length; },
+    async createReferralToken(identityKey) {
+      const token = randomBytes(32).toString('base64url');
+      referralTokens.set(createHash('sha256').update(token).digest('hex'), identityKey);
+      return token;
+    },
     async aggregate() {
       return [...rows.values()].map(row => ({ cellIndex: row.cellIndex, color: row.color, count: 1 }));
     },
-    async add(key, color, platform = 'web', externalUserId = null, referrerKey = null) {
+    async add(key, color, platform = 'web', externalUserId = null, referrerTokenHash = null) {
       if (rows.has(key)) { const error = new Error('duplicate identity'); error.code = '23505'; throw error; }
       if (rows.size >= CAPACITY) { const error = new Error('full'); error.code = 'CAPACITY_REACHED'; throw error; }
       const occupied = new Set([...rows.values()].map(row => row.cellIndex));
       const cellIndex = Array.from({ length: CAPACITY }, (_, i) => i).find(i => !occupied.has(i));
       rows.set(key, { cellIndex, color });
+      const referrerKey = referralTokens.get(referrerTokenHash);
       if (referrerKey && referrerKey !== key && rows.has(referrerKey) && !referrals.has(key)) referrals.set(key, referrerKey);
       return cellIndex;
     }
@@ -34,20 +42,34 @@ async function withServer(fn) {
   finally { await app.close(); }
 }
 const sessionCookies = new Map();
-async function contribute(base, viewerId, color = '#ff3b70', cookieOverride = null, referrerId = '') {
+const sessionReferralTokens = new Map();
+async function contribute(base, viewerId, color = '#ff3b70', cookieOverride = null, referrerToken = '') {
   let cookie = cookieOverride || sessionCookies.get(base + viewerId);
   if (!cookie) {
-    const session = await fetch(base + '/api/session?viewerId=' + encodeURIComponent(viewerId));
+    const session = await fetch(base + '/api/session');
+    const sessionData = await session.json();
     cookie = (session.headers.get('set-cookie') || '').split(';')[0];
     sessionCookies.set(base + viewerId, cookie);
+    sessionReferralTokens.set(base + viewerId, sessionData.referralToken);
   }
-  return fetch(base + '/api/contribute', { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ viewerId, color, referrerId }) });
+  return fetch(base + '/api/contribute', { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ color, referrerToken }) });
 }
 
 async function referralCount(base, cookie) {
   const response = await fetch(base + '/api/referral-count', { headers: cookie ? { cookie } : {} });
   return response.json();
 }
+
+test('public referral tokens are opaque and do not expose the private session id', async () => withServer(async base => {
+  const response = await fetch(base + '/api/session');
+  const data = await response.json();
+  const cookie = (response.headers.get('set-cookie') || '').split(';')[0];
+  const sessionId = decodeURIComponent(cookie.split('=')[1]);
+  assert.equal(response.status, 200);
+  assert.match(data.referralToken, /^[A-Za-z0-9_-]{40,100}$/);
+  assert.notEqual(data.referralToken, sessionId);
+  assert.deepEqual(Object.keys(data).sort(), ['ok', 'referralToken']);
+}));
 
 test('the heart exposes exactly 1,368 valid pixel indices', () => {
   const indices = getValidHeartCellIndices();
@@ -95,19 +117,20 @@ test('a referral is counted only after the invited visitor contributes successfu
   const referrerContribution = await contribute(base, referrerLocalId);
   assert.equal(referrerContribution.status, 201);
   const referrerCookie = sessionCookies.get(base + referrerLocalId);
-  const referrerId = decodeURIComponent(referrerCookie.split('=')[1]);
+  const referrerToken = sessionReferralTokens.get(base + referrerLocalId);
+  assert.match(referrerToken, /^[A-Za-z0-9_-]{40,100}$/);
 
   const early = await fetch(base + '/api/referral', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ viewerId: invitedId, referrerId })
+    body: JSON.stringify({ viewerId: invitedId, referrerToken })
   });
   assert.equal(early.status, 410);
   assert.equal((await referralCount(base, referrerCookie)).referrals, 0);
 
-  const contribution = await contribute(base, invitedId, '#ff3b70', null, referrerId);
+  const contribution = await contribute(base, invitedId, '#ff3b70', null, referrerToken);
   assert.equal(contribution.status, 201);
-  assert.equal((await referralCount(base, referrerId)).referrals, 1);
+  assert.equal((await referralCount(base, referrerCookie)).referrals, 1);
 
   const duplicate = await contribute(base, invitedId, '#ff3b70', null, referrerId);
   assert.equal(duplicate.status, 409);
