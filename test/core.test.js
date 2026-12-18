@@ -14,6 +14,7 @@ function memoryStore() {
     async health() {},
     async hasContributed(key) { return rows.has(key); },
     async count() { return rows.size; },
+    async getStories() { return []; },
     async referralCount(key) { return rows.has(key) ? [...referrals.values()].filter(value => value === key).length : 0; },
     async createReferralToken(identityKey) {
       const token = randomBytes(32).toString('base64url');
@@ -56,6 +57,12 @@ async function referralCount(base, cookie) {
   const response = await fetch(base + '/api/referral-count', { headers: cookie ? { cookie } : {} });
   return response.json();
 }
+
+test('the photo story endpoint returns an empty collection when no photos exist', async () => withServer(async base => {
+  const response = await fetch(base + '/api/story');
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { stories: [] });
+}));
 
 test('public referral tokens are opaque and do not expose the private session id', async () => withServer(async base => {
   const response = await fetch(base + '/api/session');
