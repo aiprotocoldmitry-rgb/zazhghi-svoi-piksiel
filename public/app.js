@@ -20,7 +20,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const COLS = 20, ROWS = 13, CELL = 32, HEART_CAPACITY = 100;
 function insideHeart(x,y){
   const nx=(x-320)/175;
-  const ny=(204-y)/147;
+  const ny=(235-y)/147;
   return Math.pow(nx*nx+ny*ny-1,3)-nx*nx*ny*ny*ny<=0;
 }
 let selectedColor = '#ff3b70';
