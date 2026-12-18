@@ -168,6 +168,28 @@ export async function createStore(pool) {
 }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8' };
+function readCookie(req, name) {
+  const cookieHeader = req.headers.cookie || '';
+  for (const part of cookieHeader.split(';')) {
+    const [key, ...value] = part.trim().split('=');
+    if (key === name) return decodeURIComponent(value.join('='));
+  }
+  return '';
+}
+function setSessionCookie(res, sessionId) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', 'pixel-heart-session=' + encodeURIComponent(sessionId) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000' + secure);
+}
+async function ensureWebSession(req, res, store, legacyViewerId = '') {
+  let sessionId = readCookie(req, 'pixel-heart-session');
+  if (!/^[a-f0-9-]{16,80}$/i.test(sessionId)) {
+    const validLegacyId = /^[a-f0-9-]{16,80}$/i.test(legacyViewerId);
+    sessionId = validLegacyId && await store.hasContributed('web:' + legacyViewerId) ? legacyViewerId : randomUUID();
+    setSessionCookie(res, sessionId);
+  }
+  return sessionId;
+}
+
 function send(res, status, data, type = 'application/json; charset=utf-8') {
   res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
   res.end(type.startsWith('application/json') ? JSON.stringify(data) : data);
@@ -183,6 +205,12 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
+      if (req.method === 'GET' && url.pathname === '/api/session') {
+        const legacyViewerId = String(url.searchParams.get('viewerId') || '');
+        if (legacyViewerId && !/^[a-f0-9-]{16,80}$/i.test(legacyViewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
+        await ensureWebSession(req, res, store, legacyViewerId);
+        return send(res, 200, { ok: true });
+      }
       if (req.method === 'GET' && url.pathname === '/api/healthz') {
         await store.health();
         return send(res, 200, { ok: true, database: 'connected' });
@@ -248,7 +276,8 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
       if (req.method === 'GET' && url.pathname === '/api/contribution-status') {
         const viewerId = String(url.searchParams.get('viewerId') || '');
         if (!/^[a-f0-9-]{16,80}$/i.test(viewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
-        return send(res, 200, { contributed: await store.hasContributed('web:' + viewerId) });
+        const sessionId = await ensureWebSession(req, res, store, viewerId);
+        return send(res, 200, { contributed: await store.hasContributed('web:' + sessionId) });
       }
       if (req.method === 'POST' && url.pathname === '/api/referral') {
         const input = await body(req);
@@ -272,10 +301,11 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
         const color = String(input.color || '').toLowerCase();
         if (!/^[a-f0-9-]{16,80}$/i.test(viewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
         if (!/^#[0-9a-f]{6}$/.test(color)) return send(res, 400, { error: 'Выбери цвет.' });
+        const sessionId = await ensureWebSession(req, res, store, viewerId);
         const referrerId = String(input.referrerId || '');
         const validReferrer = /^[a-f0-9-]{16,80}$/i.test(referrerId) && referrerId !== viewerId ? 'web:' + referrerId : null;
         let cellIndex;
-        try { cellIndex = await store.add('web:' + viewerId, color, 'web', viewerId, validReferrer); }
+        try { cellIndex = await store.add('web:' + sessionId, color, 'web', sessionId, validReferrer); }
         catch (error) {
           if (error?.code === 'CELL_TAKEN') return send(res, 409, { error: error.message, code: 'CELL_TAKEN' });
           if (error?.code === '23505') return send(res, 409, { error: 'Твой вклад уже сохранён. Второй раз участвовать нельзя.' });
