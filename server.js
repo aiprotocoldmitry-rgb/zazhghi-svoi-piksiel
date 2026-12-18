@@ -79,7 +79,8 @@ export async function createStore(pool) {
     DECLARE
       current_count INTEGER;
     BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v3') THEN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v3')
+         AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v4') THEN
         SELECT COUNT(*) INTO current_count FROM contributions;
         IF current_count > 100 THEN
           RAISE EXCEPTION 'Cannot reduce the heart to 100 pixels: % contributions already exist.', current_count;
