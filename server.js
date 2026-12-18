@@ -16,8 +16,16 @@ async function getS3() {
   return s3Client;
 }
 async function savePhoto(buffer, contentType) {
-  if (!contentType || !/^image\/(jpeg|png|webp)$/.test(contentType)) throw new Error('Only JPEG, PNG and WebP photos are accepted.');
-  if (!buffer?.length || buffer.length > 10 * 1024 * 1024) throw new Error('Photo must be between 1 byte and 10 MB.');
+  if (!contentType || !/^image\/(jpeg|png|webp)$/.test(contentType) || !isValidImageBuffer(buffer, contentType)) {
+    const error = new Error('Upload a valid JPEG, PNG or WebP image.');
+    error.code = 'INVALID_PHOTO';
+    throw error;
+  }
+  if (!buffer?.length || buffer.length > 10 * 1024 * 1024) {
+    const error = new Error('Photo must be between 1 byte and 10 MB.');
+    error.code = 'PHOTO_TOO_LARGE';
+    throw error;
+  }
   const ext = contentType === 'image/jpeg' ? 'jpg' : contentType.split('/')[1];
   const objectKey = 'story/' + new Date().toISOString().slice(0,10) + '/' + randomUUID() + '.' + ext;
   const client = await getS3();
@@ -47,6 +55,36 @@ async function readImageResponse(response) {
       throw new Error('Photo must not exceed 10 MB.');
     }
     chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks, total);
+}
+
+export function isValidImageBuffer(buffer, contentType) {
+  if (!Buffer.isBuffer(buffer) || !buffer.length) return false;
+  if (contentType === 'image/jpeg') return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  if (contentType === 'image/png') return buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]));
+  if (contentType === 'image/webp') return buffer.length >= 12 && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP';
+  return false;
+}
+
+async function readImageRequest(req) {
+  const maxBytes = 10 * 1024 * 1024;
+  const declaredLength = Number(req.headers['content-length'] || 0);
+  if (declaredLength > maxBytes) {
+    const error = new Error('Photo must not exceed 10 MB.');
+    error.code = 'PHOTO_TOO_LARGE';
+    throw error;
+  }
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > maxBytes) {
+      const error = new Error('Photo must not exceed 10 MB.');
+      error.code = 'PHOTO_TOO_LARGE';
+      throw error;
+    }
+    chunks.push(Buffer.from(chunk));
   }
   return Buffer.concat(chunks, total);
 }
@@ -290,6 +328,29 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
       if (req.method === 'GET' && url.pathname === '/api/healthz') {
         await store.health();
         return send(res, 200, { ok: true, database: 'connected' });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/story/upload') {
+        const sessionId = await ensureWebSession(req, res, store);
+        if (!await store.hasContributed('web:' + sessionId)) {
+          return send(res, 403, { error: 'Сначала зажги свой пиксель, затем добавь фотографию.' });
+        }
+        const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+        let photo;
+        try {
+          photo = await readImageRequest(req);
+          if (!isValidImageBuffer(photo, contentType)) {
+            const error = new Error('Загрузи корректное фото в формате JPEG, PNG или WebP.');
+            error.code = 'INVALID_PHOTO';
+            throw error;
+          }
+        } catch (error) {
+          if (error?.code === 'PHOTO_TOO_LARGE') return send(res, 413, { error: error.message });
+          if (error?.code === 'INVALID_PHOTO') return send(res, 400, { error: error.message });
+          throw error;
+        }
+        const objectKey = await savePhoto(photo, contentType);
+        await store.addStory('web', sessionId, objectKey, contentType);
+        return send(res, 201, { ok: true });
       }
       if (req.method === 'GET' && url.pathname === '/api/story') {
         const stories = await store.getStories(30);
