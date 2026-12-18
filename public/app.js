@@ -7,8 +7,12 @@ const toastEl = document.querySelector('#toast');
 const recentList = document.querySelector('#recent-list');
 const storyList = document.querySelector('#story-list');
 const NS = 'http://www.w3.org/2000/svg';
-const COLS = 12, ROWS = 10, CELL = 26;
-const PIXEL_ROWS = [[0,1,2,9,10,11],[0,1,2,3,4,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],[1,2,3,4,5,6,7,8,9,10],[2,3,4,5,6,7,8,9],[3,4,5,6,7,8]];
+const COLS = 64, ROWS = 41, CELL = 10, HEART_CAPACITY = 1368;
+function insideHeart(x,y){
+  const nx=(x-320)/210;
+  const ny=(205-y)/185;
+  return Math.pow(nx*nx+ny*ny-1,3)-nx*nx*ny*ny*ny<=0;
+}
 let selectedColor = '#ff3b70';
 let contributed = false;
 let checkingContributionStatus = true;
@@ -33,19 +37,20 @@ let pendingReferrerId = localStorage.getItem('pixel-heart-pending-referrer') || 
 function buildHeart(){
   const frag = document.createDocumentFragment();
   let index = 0;
-  for(let row=0; row<PIXEL_ROWS.length; row++){
-    for(const col of PIXEL_ROWS[row]){
+  for(let row=0; row<ROWS; row++){
+    for(let col=0; col<COLS; col++){
+      if(!insideHeart(col*CELL+CELL/2,row*CELL+CELL/2))continue;
       const rect = document.createElementNS(NS,'rect');
       rect.setAttribute('x',col*CELL+1);
       rect.setAttribute('y',row*CELL+1);
-      rect.setAttribute('width',CELL-2);
-      rect.setAttribute('height',CELL-2);
-      rect.setAttribute('rx','4');
+      rect.setAttribute('width',CELL-1);
+      rect.setAttribute('height',CELL-1);
+      rect.setAttribute('rx','1.4');
       rect.setAttribute('class','cell');
       const cellIndex = index;
       rect.dataset.index=cellIndex;
       rect.setAttribute('fill','#160d16');
-      rect.setAttribute('aria-label',`Пиксель ${cellIndex+1} из 100`);
+      rect.setAttribute('aria-label',`Пиксель ${cellIndex+1} из ${HEART_CAPACITY}`);
       frag.append(rect);
       const facet = document.createElementNS(NS,'path');
       facet.setAttribute('class','cell-facet');
@@ -58,12 +63,12 @@ function buildHeart(){
   svg.setAttribute('preserveAspectRatio','xMidYMid meet');
   const ribbon = document.createElementNS(NS,'path');
   ribbon.setAttribute('class','ribbon');
-  ribbon.setAttribute('d','M 3 130 C 50 42, 98 206, 154 126 S 258 66, 309 130');
+  ribbon.setAttribute('d','M 8 205 C 105 75, 205 335, 320 205 S 535 75, 632 205');
   const ribbonMotion = document.createElementNS(NS,'animate');
   ribbonMotion.setAttribute('attributeName','d');
   ribbonMotion.setAttribute('dur','16s');
   ribbonMotion.setAttribute('repeatCount','indefinite');
-  ribbonMotion.setAttribute('values','M 3 130 C 50 42, 98 206, 154 126 S 258 66, 309 130;M 3 132 C 54 205, 96 48, 154 130 S 258 200, 309 118;M 3 130 C 50 42, 98 206, 154 126 S 258 66, 309 130');
+  ribbonMotion.setAttribute('values','M 8 205 C 105 75, 205 335, 320 205 S 535 75, 632 205;M 8 205 C 110 335, 205 75, 320 205 S 535 335, 632 205;M 8 205 C 105 75, 205 335, 320 205 S 535 75, 632 205');
   ribbon.append(ribbonMotion);
   frag.append(ribbon);
   svg.append(frag);
@@ -82,10 +87,10 @@ function render(data){
   heartFull = Number(data.remaining ?? 0) <= 0;
   if(participateButton){
     participateButton.disabled=checkingContributionStatus||contributed||heartFull;
-    if(heartFull&&!contributed){participateButton.textContent='Сердце заполнено';hintEl.textContent='Все сто пикселей уже зажжены. Спасибо каждому участнику!';document.querySelectorAll('.swatch').forEach(button=>button.disabled=true);}
+    if(heartFull&&!contributed){participateButton.textContent='Сердце заполнено';hintEl.textContent='Все пиксели уже зажжены. Спасибо каждому участнику!';document.querySelectorAll('.swatch').forEach(button=>button.disabled=true);}
   }
   svg.classList.toggle('lit',participants>0);
-  const energy=Math.min(1,participants/100);
+  const energy=Math.min(1,participants/HEART_CAPACITY);
   document.documentElement.style.setProperty('--heart-energy',String(energy));
   document.documentElement.style.setProperty('--heart-glow',(3+energy*12)+'px');
   const groups=new Map();for(const item of data.cells){if(!groups.has(item.cellIndex))groups.set(item.cellIndex,[]);groups.get(item.cellIndex).push(item)}
