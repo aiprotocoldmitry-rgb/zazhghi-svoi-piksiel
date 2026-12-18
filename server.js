@@ -240,11 +240,6 @@ export async function createStore(pool) {
         const mapped = new Map(aliases.rows.map(row => [row.alias_key, row.identity_key]));
         const owner = mapped.get(ownerRaw) || ownerRaw;
         const external = mapped.get(externalAlias) || externalAlias;
-        if (mapped.has(externalAlias) && owner !== external) {
-          const error = new Error('Этот аккаунт уже связан с другим участником.');
-          error.code = 'ACCOUNT_ALREADY_LINKED';
-          throw error;
-        }
         if (owner !== external) {
           const existingContributions = await client.query(
             'SELECT id, identity_key FROM contributions WHERE identity_key = ANY($1::text[]) ORDER BY created_at, id FOR UPDATE',
@@ -545,7 +540,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
           await store.linkExternalAccount(input.code, 'web', sessionId);
           return send(res, 200, { ok: true });
         } catch (error) {
-          if (error?.code === 'INVALID_LINK_CODE' || error?.code === 'BOTH_ACCOUNTS_CONTRIBUTED' || error?.code === 'ACCOUNT_ALREADY_LINKED') return send(res, 409, { error: error.message });
+          if (error?.code === 'INVALID_LINK_CODE' || error?.code === 'BOTH_ACCOUNTS_CONTRIBUTED') return send(res, 409, { error: error.message });
           throw error;
         }
       }
