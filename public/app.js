@@ -15,6 +15,7 @@ let checkingContributionStatus = true;
 let participationStarted = false;
 const viewerId = getViewerId();
 let submittingContribution = false;
+let heartFull = false;
 
 function getViewerId(){
   let id = localStorage.getItem('pixel-heart-viewer');
@@ -78,6 +79,11 @@ function render(data){
   const participants=Number(data.participants);
   countEl.textContent=participants.toLocaleString('ru-RU');
   if(capacityEl)capacityEl.textContent='Свободно пикселей: '+Math.max(0,Number(data.remaining??0)).toLocaleString('ru-RU');
+  heartFull = Number(data.remaining ?? 0) <= 0;
+  if(participateButton){
+    participateButton.disabled=checkingContributionStatus||contributed||heartFull;
+    if(heartFull&&!contributed){participateButton.textContent='Сердце заполнено';hintEl.textContent='Все сто пикселей уже зажжены. Спасибо каждому участнику!';}
+  }
   svg.classList.toggle('lit',participants>0);
   const energy=Math.min(1,participants/100);
   document.documentElement.style.setProperty('--heart-energy',String(energy));
@@ -123,10 +129,10 @@ async function refreshStory(){
   }catch{storyList.innerHTML='<span class="recent-empty">Фотоистория пока не подключена</span>';}
 }
 async function refresh(){try{const r=await fetch('/api/heart');if(!r.ok)throw new Error();render(await r.json());statusEl.textContent='Сердце онлайн';await refreshRecent();await refreshStory();}catch{statusEl.textContent='Нет связи с сервером';}}
-async function contribute(cellIndex){
+async function contribute(){
   if(!participationStarted){toast('Сначала нажми «Участвовать».');return;}
-  const cell=svg.querySelector('.cell[data-index="'+cellIndex+'"]');
-  if(cell?.dataset.occupied==='1'){toast('Этот пиксель уже зажжён. Выбери свободный.');return;}
+  if(heartFull){toast('Все сто пикселей уже зажжены.');return;}
+  if(submittingContribution){return;}
   if(checkingContributionStatus){toast('Проверяем твой вклад…');return;}
   if(contributed){toast('Твой вклад уже здесь ❤️');return;}
   submittingContribution=true;
@@ -138,13 +144,14 @@ async function contribute(cellIndex){
     if(!r.ok){if(r.status===409&&!result.full&&result.code!=='CELL_TAKEN'){contributed=true;localStorage.setItem('pixel-heart-contributed','1');participateButton.disabled=true;participateButton.textContent='Ты уже участвуешь';}if(result.full||result.code==='CELL_TAKEN'){await refresh();}throw new Error(result.error||'Не удалось сохранить вклад.');}
     contributed=true;localStorage.setItem('pixel-heart-contributed','1');participateButton.disabled=true;participateButton.textContent='Ты уже участвуешь';pendingReferrerId='';localStorage.removeItem('pixel-heart-pending-referrer');hintEl.textContent='Ты стал частью общего сердца. Спасибо!';toast('Твой цвет теперь в общем сердце ❤️');await refresh();
   }catch(e){hintEl.textContent='Выбери цвет, чтобы зажечь свой пиксель';toast(e.message||'Ошибка соединения. Попробуй ещё раз.');}
-  finally{submittingContribution=false;document.querySelectorAll('.swatch').forEach(button=>button.disabled=false);}
+  finally{submittingContribution=false;document.querySelectorAll('.swatch').forEach(button=>button.disabled=contributed);}
 }
 document.querySelectorAll('.swatch').forEach(button=>button.addEventListener('click',()=>{selectedColor=button.dataset.color;document.querySelectorAll('.swatch').forEach(b=>b.classList.toggle('active',b===button));if(participationStarted&&!contributed){hintEl.textContent='Зажигаем твой пиксель…';contribute();}}));
 const participateButton=document.querySelector('#participate');
 participateButton.addEventListener('click',()=>{
   if(checkingContributionStatus){toast('Проверяем твой вклад…');return;}
   if(contributed){toast('Твой вклад уже в сердце ❤️');return;}
+  if(heartFull){toast('Все сто пикселей уже зажжены.');return;}
   participationStarted=true;
   participateButton.textContent='Выбери цвет и пиксель';
   participateButton.setAttribute('aria-pressed','true');
@@ -171,7 +178,8 @@ async function checkContributionStatus(){
     if(response.ok){const result=await response.json();contributed=Boolean(result.contributed);if(contributed)localStorage.setItem('pixel-heart-contributed','1');}
   }catch{}
   checkingContributionStatus=false;
-  participateButton.disabled=contributed;
-  if(contributed){participateButton.textContent='Ты уже участвуешь';hintEl.textContent='Твой вклад уже хранится в сердце';}
+  participateButton.disabled=contributed||heartFull;
+  if(contributed){participateButton.textContent='Ты уже участвуешь';hintEl.textContent='Твой вклад уже хранится в сердце';document.querySelectorAll('.swatch').forEach(button=>button.disabled=true);}
+  else if(heartFull){participateButton.textContent='Сердце заполнено';}
 }
 buildHeart();refresh();checkContributionStatus();setInterval(refresh,15000);
