@@ -17,7 +17,6 @@ let selectedColor = '#ff3b70';
 let contributed = false;
 let checkingContributionStatus = true;
 let participationStarted = false;
-const viewerId = getViewerId();
 let submittingContribution = false;
 let heartFull = false;
 
