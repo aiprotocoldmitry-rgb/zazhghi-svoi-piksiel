@@ -134,7 +134,6 @@ export async function createStore(pool) {
       color TEXT NOT NULL CHECK (color ~ '^#[0-9a-fA-F]{6}$'),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-    CREATE INDEX IF NOT EXISTS idx_contributions_cell ON contributions(cell_index);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_contributions_one_per_cell ON contributions(cell_index);
     CREATE INDEX IF NOT EXISTS idx_contributions_platform_user ON contributions(platform, external_user_id);
     CREATE TABLE IF NOT EXISTS referrals (
