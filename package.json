@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --check server.js && node --check public/app.js && node --test"
   },
   "engines": {
     "node": ">=22"

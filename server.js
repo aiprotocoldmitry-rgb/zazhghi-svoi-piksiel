@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 let s3Client;
@@ -24,6 +24,31 @@ async function savePhoto(buffer, contentType) {
   const { PutObjectCommand } = await import('@aws-sdk/client-s3');
   await client.send(new PutObjectCommand({ Bucket: process.env.S3_BUCKET, Key: objectKey, Body: buffer, ContentType: contentType, CacheControl: 'public, max-age=3600' }));
   return objectKey;
+}
+
+async function readImageResponse(response) {
+  const maxBytes = 10 * 1024 * 1024;
+  const declaredLength = Number(response.headers.get('content-length') || 0);
+  if (declaredLength > maxBytes) throw new Error('Photo must not exceed 10 MB.');
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.length > maxBytes) throw new Error('Photo must not exceed 10 MB.');
+    return buffer;
+  }
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error('Photo must not exceed 10 MB.');
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks, total);
 }
 
 const HEART_CAPACITY = 1368;
@@ -71,6 +96,12 @@ export async function createStore(pool) {
       CHECK (referrer_key <> invited_key)
     );
     CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_key);
+    CREATE TABLE IF NOT EXISTS referral_tokens (
+      token_hash TEXT PRIMARY KEY,
+      referrer_key TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_referral_tokens_referrer ON referral_tokens(referrer_key);
     CREATE TABLE IF NOT EXISTS photo_stories (id BIGSERIAL PRIMARY KEY, platform TEXT NOT NULL, external_user_id TEXT, object_key TEXT NOT NULL UNIQUE, content_type TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
     CREATE INDEX IF NOT EXISTS idx_photo_stories_created ON photo_stories(created_at DESC);
   `);
@@ -79,14 +110,18 @@ export async function createStore(pool) {
     DECLARE
       current_count INTEGER;
     BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v3')
-         AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v4') THEN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v4') THEN
         SELECT COUNT(*) INTO current_count FROM contributions;
-        IF current_count > 100 THEN
-          RAISE EXCEPTION 'Cannot reduce the heart to 100 pixels: % contributions already exist.', current_count;
+        IF current_count > 1368 THEN
+          RAISE EXCEPTION 'Cannot fit % existing contributions into a 1,368-pixel heart without deleting records.', current_count;
         END IF;
+
+        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_range_v3;
         ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_check;
         ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_range_v2;
+
+        -- Reassign indices in stable creation order. The temporary offset avoids
+        -- collisions with the existing unique index while preserving every row.
         UPDATE contributions SET cell_index = cell_index + 10000;
         WITH ranked AS (
           SELECT id, ROW_NUMBER() OVER (ORDER BY created_at, id) - 1 AS new_index
@@ -96,18 +131,7 @@ export async function createStore(pool) {
         SET cell_index = ranked.new_index
         FROM ranked
         WHERE contribution.id = ranked.id;
-        ALTER TABLE contributions
-          ADD CONSTRAINT contributions_cell_index_range_v3
-          CHECK (cell_index >= 0 AND cell_index < 100);
-      END IF;
-    END; $migration$;
-  `);
-  await pool.query(`
-    DO $migration$
-    BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v4') THEN
-        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_range_v3;
-        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_check;
+
         ALTER TABLE contributions
           ADD CONSTRAINT contributions_cell_index_range_v4
           CHECK (cell_index >= 0 AND cell_index < 1368);
@@ -118,13 +142,17 @@ export async function createStore(pool) {
     async health() { await pool.query('SELECT 1'); },
     async count() { const r = await pool.query('SELECT COUNT(*)::bigint AS n FROM contributions'); return Number(r.rows[0].n); },
     async hasContributed(identityKey) { const r = await pool.query('SELECT 1 FROM contributions WHERE identity_key = $1 LIMIT 1', [identityKey]); return r.rowCount > 0; },
-    async recordReferral(referrerKey, invitedKey) {
-      if (!referrerKey || !invitedKey || referrerKey === invitedKey) return false;
-      const r = await pool.query('INSERT INTO referrals(referrer_key, invited_key) VALUES ($1,$2) ON CONFLICT (invited_key) DO NOTHING', [referrerKey, invitedKey]);
-      return r.rowCount > 0;
+    async createReferralToken(identityKey) {
+      const token = randomBytes(32).toString('base64url');
+      const tokenHash = createHash('sha256').update(token).digest('hex');
+      await pool.query('INSERT INTO referral_tokens(token_hash, referrer_key) VALUES ($1,$2)', [tokenHash, identityKey]);
+      return token;
     },
     async referralCount(referrerKey) {
-      const r = await pool.query('SELECT COUNT(*)::int AS n FROM referrals WHERE referrer_key = $1', [referrerKey]);
+      const r = await pool.query(
+        'SELECT COUNT(*)::int AS n FROM referrals referral JOIN contributions referrer ON referrer.identity_key = referral.referrer_key WHERE referral.referrer_key = $1',
+        [referrerKey]
+      );
       return Number(r.rows[0].n);
     },
     async addStory(platform, externalUserId, objectKey, contentType) {
@@ -134,7 +162,7 @@ export async function createStore(pool) {
       const r = await pool.query('SELECT id, object_key AS "objectKey", content_type AS "contentType", created_at AS "createdAt" FROM photo_stories ORDER BY created_at DESC LIMIT $1', [limit]);
       return r.rows;
     },
-    async add(identityKey, color, platform = 'web', externalUserId = null, referrerKey = null) {
+    async add(identityKey, color, platform = 'web', externalUserId = null, referrerTokenHash = null) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -156,8 +184,12 @@ export async function createStore(pool) {
         }
         const cellIndex = Number(available.rows[0].cellIndex);
         await client.query('INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color) VALUES ($1,$2,$3,$4,$5)', [identityKey, platform, externalUserId, cellIndex, color]);
-        if (referrerKey && referrerKey !== identityKey) {
-          await client.query('INSERT INTO referrals(referrer_key, invited_key) VALUES ($1,$2) ON CONFLICT (invited_key) DO NOTHING', [referrerKey, identityKey]);
+        if (referrerTokenHash) {
+          const token = await client.query('SELECT referrer_key FROM referral_tokens WHERE token_hash = $1 LIMIT 1', [referrerTokenHash]);
+          const referrerKey = token.rows[0]?.referrer_key;
+          if (referrerKey && referrerKey !== identityKey) {
+            await client.query('INSERT INTO referrals(referrer_key, invited_key) VALUES ($1,$2) ON CONFLICT (invited_key) DO NOTHING', [referrerKey, identityKey]);
+          }
         }
         await client.query('COMMIT');
         return cellIndex;
@@ -219,10 +251,13 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
     try {
       const url = new URL(req.url, 'http://localhost');
       if (req.method === 'GET' && url.pathname === '/api/session') {
-        const legacyViewerId = String(url.searchParams.get('viewerId') || '');
-        if (legacyViewerId && !/^[a-f0-9-]{16,80}$/i.test(legacyViewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
-        await ensureWebSession(req, res, store, legacyViewerId);
+        await ensureWebSession(req, res, store);
         return send(res, 200, { ok: true });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/referral-link') {
+        const sessionId = await ensureWebSession(req, res, store);
+        const referralToken = await store.createReferralToken('web:' + sessionId);
+        return send(res, 200, { referralToken });
       }
       if (req.method === 'GET' && url.pathname === '/api/healthz') {
         await store.health();
@@ -252,8 +287,8 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
           const fileData = await fileResponse.json();
           const download = await fetch('https://api.telegram.org/file/bot' + token + '/' + fileData.result.file_path);
           if (!download.ok) throw new Error('Telegram photo download failed.');
-          const contentType = (download.headers.get('content-type') || 'image/jpeg').split(';')[0];
-          const objectKey = await savePhoto(Buffer.from(await download.arrayBuffer()), contentType);
+          const contentType = (download.headers.get('content-type') || 'image/jpeg').split(';')[0].toLowerCase();
+          const objectKey = await savePhoto(await readImageResponse(download), contentType);
           await store.addStory('telegram', String(message.from?.id || ''), objectKey, contentType);
           await fetch('https://api.telegram.org/bot' + token + '/sendMessage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: message.chat.id, text: 'Фото добавлено в общую цифровую историю ❤️' }) });
         }
@@ -275,8 +310,8 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
           if (best?.url) {
             const download = await fetch(best.url);
             if (!download.ok) throw new Error('VK photo download failed.');
-            const contentType = (download.headers.get('content-type') || 'image/jpeg').split(';')[0];
-            const objectKey = await savePhoto(Buffer.from(await download.arrayBuffer()), contentType);
+            const contentType = (download.headers.get('content-type') || 'image/jpeg').split(';')[0].toLowerCase();
+            const objectKey = await savePhoto(await readImageResponse(download), contentType);
             await store.addStory('vk', String(message.from_id || message.peer_id || ''), objectKey, contentType);
           }
         }
@@ -287,18 +322,15 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
         return send(res, 200, { participants, cells, capacity: HEART_CAPACITY, remaining: Math.max(0, HEART_CAPACITY - participants) });
       }
       if (req.method === 'GET' && url.pathname === '/api/contribution-status') {
-        const viewerId = String(url.searchParams.get('viewerId') || '');
-        if (!/^[a-f0-9-]{16,80}$/i.test(viewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
-        const sessionId = await ensureWebSession(req, res, store, viewerId);
+        const sessionId = await ensureWebSession(req, res, store);
         return send(res, 200, { contributed: await store.hasContributed('web:' + sessionId) });
       }
       if (req.method === 'POST' && url.pathname === '/api/referral') {
         return send(res, 410, { error: 'Приглашение засчитывается только после успешного участия.' });
       }
       if (req.method === 'GET' && url.pathname === '/api/referral-count') {
-        const viewerId = String(url.searchParams.get('viewerId') || '');
-        if (!/^[a-f0-9-]{16,80}$/i.test(viewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
-        return send(res, 200, { referrals: await store.referralCount('web:' + viewerId) });
+        const sessionId = await ensureWebSession(req, res, store);
+        return send(res, 200, { referrals: await store.referralCount('web:' + sessionId) });
       }
       if (req.method === 'GET' && url.pathname === '/api/recent') {
         const recent = typeof store.recent === 'function' ? await store.recent(8) : [];
@@ -306,15 +338,15 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
       }
       if (req.method === 'POST' && url.pathname === '/api/contribute') {
         const input = await body(req);
-        const viewerId = String(input.viewerId || '');
         const color = String(input.color || '').toLowerCase();
-        if (!/^[a-f0-9-]{16,80}$/i.test(viewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
         if (!/^#[0-9a-f]{6}$/.test(color)) return send(res, 400, { error: 'Выбери цвет.' });
-        const sessionId = await ensureWebSession(req, res, store, viewerId);
-        const referrerId = String(input.referrerId || '');
-        const validReferrer = /^[a-f0-9-]{16,80}$/i.test(referrerId) && referrerId !== viewerId ? 'web:' + referrerId : null;
+        const sessionId = await ensureWebSession(req, res, store);
+        const referrerToken = String(input.referrerToken || '');
+        const validReferrerTokenHash = /^[A-Za-z0-9_-]{40,100}$/.test(referrerToken)
+          ? createHash('sha256').update(referrerToken).digest('hex')
+          : null;
         let cellIndex;
-        try { cellIndex = await store.add('web:' + sessionId, color, 'web', sessionId, validReferrer); }
+        try { cellIndex = await store.add('web:' + sessionId, color, 'web', sessionId, validReferrerTokenHash); }
         catch (error) {
           if (error?.code === 'CELL_TAKEN') return send(res, 409, { error: error.message, code: 'CELL_TAKEN' });
           if (error?.code === '23505') return send(res, 409, { error: 'Твой вклад уже сохранён. Второй раз участвовать нельзя.' });
