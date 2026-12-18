@@ -93,7 +93,7 @@ const HEART_CAPACITY = 100;
 const HEART_MAX_CELL_INDEX = HEART_CAPACITY - 1;
 function insideHeart(x, y) {
   const nx = (x - 320) / 175;
-  const ny = (204 - y) / 147;
+  const ny = (235 - y) / 147;
   return Math.pow(nx * nx + ny * ny - 1, 3) - nx * nx * ny * ny * ny <= 0;
 }
 
