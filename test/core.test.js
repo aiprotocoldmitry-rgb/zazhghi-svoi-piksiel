@@ -7,19 +7,22 @@ const CAPACITY = 1368;
 
 function memoryStore() {
   const rows = new Map();
+  const referrals = new Map();
   return {
     async health() {},
     async hasContributed(key) { return rows.has(key); },
     async count() { return rows.size; },
+    async referralCount(key) { return [...referrals.values()].filter(value => value === key).length; },
     async aggregate() {
       return [...rows.values()].map(row => ({ cellIndex: row.cellIndex, color: row.color, count: 1 }));
     },
-    async add(key, color) {
+    async add(key, color, platform = 'web', externalUserId = null, referrerKey = null) {
       if (rows.has(key)) { const error = new Error('duplicate identity'); error.code = '23505'; throw error; }
       if (rows.size >= CAPACITY) { const error = new Error('full'); error.code = 'CAPACITY_REACHED'; throw error; }
       const occupied = new Set([...rows.values()].map(row => row.cellIndex));
       const cellIndex = Array.from({ length: CAPACITY }, (_, i) => i).find(i => !occupied.has(i));
       rows.set(key, { cellIndex, color });
+      if (referrerKey && referrerKey !== key && !referrals.has(key)) referrals.set(key, referrerKey);
       return cellIndex;
     }
   };
@@ -31,14 +34,14 @@ async function withServer(fn) {
   finally { await app.close(); }
 }
 const sessionCookies = new Map();
-async function contribute(base, viewerId, color = '#ff3b70', cookieOverride = null) {
+async function contribute(base, viewerId, color = '#ff3b70', cookieOverride = null, referrerId = '') {
   let cookie = cookieOverride || sessionCookies.get(base + viewerId);
   if (!cookie) {
     const session = await fetch(base + '/api/session?viewerId=' + encodeURIComponent(viewerId));
     cookie = (session.headers.get('set-cookie') || '').split(';')[0];
     sessionCookies.set(base + viewerId, cookie);
   }
-  return fetch(base + '/api/contribute', { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ viewerId, color }) });
+  return fetch(base + '/api/contribute', { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ viewerId, color, referrerId }) });
 }
 
 test('the heart exposes exactly 1,368 valid pixel indices', () => {
@@ -79,6 +82,29 @@ test('an HttpOnly session cookie prevents a second contribution after the local 
   const changedLocalId = '00000000000000000000000000000012';
   const second = await contribute(base, changedLocalId, '#00ff00', cookie);
   assert.equal(second.status, 409);
+}));
+
+test('a referral is counted only after the invited visitor contributes successfully', async () => withServer(async base => {
+  const referrerId = '00000000000000000000000000000021';
+  const invitedId = '00000000000000000000000000000022';
+  const early = await fetch(base + '/api/referral', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ viewerId: invitedId, referrerId })
+  });
+  assert.equal(early.status, 410);
+  const before = await (await fetch(base + '/api/referral-count?viewerId=' + referrerId)).json();
+  assert.equal(before.referrals, 0);
+
+  const contribution = await contribute(base, invitedId, '#ff3b70', null, referrerId);
+  assert.equal(contribution.status, 201);
+  const after = await (await fetch(base + '/api/referral-count?viewerId=' + referrerId)).json();
+  assert.equal(after.referrals, 1);
+
+  const duplicate = await contribute(base, invitedId, '#ff3b70', null, referrerId);
+  assert.equal(duplicate.status, 409);
+  const unchanged = await (await fetch(base + '/api/referral-count?viewerId=' + referrerId)).json();
+  assert.equal(unchanged.referrals, 1);
 }));
 
 test('a browser identity can contribute only once', async () => withServer(async base => {
