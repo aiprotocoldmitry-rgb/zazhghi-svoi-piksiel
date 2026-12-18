@@ -79,7 +79,9 @@ function buildHeart(){
       index++;
     }
   }
-  svg.setAttribute('viewBox',`0 0 ${COLS*CELL} ${ROWS*CELL}`);
+  svg.setAttribute('viewBox','50 -5 540 400');
+  svg.setAttribute('width','540');
+  svg.setAttribute('height','400');
   svg.setAttribute('preserveAspectRatio','xMidYMid meet');
   const ribbon = document.createElementNS(NS,'path');
   ribbon.setAttribute('class','ribbon');
