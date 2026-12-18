@@ -123,11 +123,6 @@ export async function createStore(pool) {
       await pool.query('INSERT INTO referral_tokens(token_hash, referrer_key) VALUES ($1,$2)', [tokenHash, identityKey]);
       return token;
     },
-    async recordReferral(referrerKey, invitedKey) {
-      if (!referrerKey || !invitedKey || referrerKey === invitedKey) return false;
-      const r = await pool.query('INSERT INTO referrals(referrer_key, invited_key) VALUES ($1,$2) ON CONFLICT (invited_key) DO NOTHING', [referrerKey, invitedKey]);
-      return r.rowCount > 0;
-    },
     async referralCount(referrerKey) {
       const r = await pool.query(
         'SELECT COUNT(*)::int AS n FROM referrals referral JOIN contributions referrer ON referrer.identity_key = referral.referrer_key WHERE referral.referrer_key = $1',
