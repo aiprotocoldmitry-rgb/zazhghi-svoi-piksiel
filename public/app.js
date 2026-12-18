@@ -126,8 +126,8 @@ async function contribute(cellIndex){
   try{
     const r=await fetch('/api/contribute',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({viewerId,cellIndex,color:selectedColor,referrerId:pendingReferrerId})});
     const result=await r.json();
-    if(!r.ok){if(r.status===409&&!result.full&&result.code!=='CELL_TAKEN'){contributed=true;localStorage.setItem('pixel-heart-contributed','1');}if(result.full||result.code==='CELL_TAKEN'){await refresh();}throw new Error(result.error||'Не удалось сохранить вклад.');}
-    contributed=true;localStorage.setItem('pixel-heart-contributed','1');pendingReferrerId='';localStorage.removeItem('pixel-heart-pending-referrer');hintEl.textContent='Ты стал частью общего сердца. Спасибо!';toast('Твой цвет теперь в общем сердце ❤️');await refresh();
+    if(!r.ok){if(r.status===409&&!result.full&&result.code!=='CELL_TAKEN'){contributed=true;localStorage.setItem('pixel-heart-contributed','1');participateButton.disabled=true;participateButton.textContent='Ты уже участвуешь';}if(result.full||result.code==='CELL_TAKEN'){await refresh();}throw new Error(result.error||'Не удалось сохранить вклад.');}
+    contributed=true;localStorage.setItem('pixel-heart-contributed','1');participateButton.disabled=true;participateButton.textContent='Ты уже участвуешь';pendingReferrerId='';localStorage.removeItem('pixel-heart-pending-referrer');hintEl.textContent='Ты стал частью общего сердца. Спасибо!';toast('Твой цвет теперь в общем сердце ❤️');await refresh();
   }catch(e){hintEl.textContent='Выбери ячейку, чтобы оставить свой цвет';toast(e.message||'Ошибка соединения. Попробуй ещё раз.');}
 }
 document.querySelectorAll('.swatch').forEach(button=>button.addEventListener('click',()=>{selectedColor=button.dataset.color;document.querySelectorAll('.swatch').forEach(b=>b.classList.toggle('active',b===button));if(participationStarted){hintEl.textContent='Цвет выбран. Коснись свободного пикселя сердца.';svg.scrollIntoView({behavior:'smooth',block:'center'});}}));
@@ -159,6 +159,7 @@ async function checkContributionStatus(){
     if(response.ok){const result=await response.json();contributed=Boolean(result.contributed);if(contributed)localStorage.setItem('pixel-heart-contributed','1');}
   }catch{}
   checkingContributionStatus=false;
-  if(contributed)hintEl.textContent='Твой вклад уже хранится в сердце';
+  participateButton.disabled=contributed;
+  if(contributed){participateButton.textContent='Ты уже участвуешь';hintEl.textContent='Твой вклад уже хранится в сердце';}
 }
 buildHeart();refresh();checkContributionStatus();setInterval(refresh,15000);
