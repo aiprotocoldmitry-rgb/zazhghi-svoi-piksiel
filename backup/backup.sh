@@ -30,21 +30,8 @@ restore_key="${RESTORE_TEST_KEY:-}"
 if [ -z "$restore_key" ]; then
   latest_backup="$(aws --endpoint-url "$BACKUP_S3_ENDPOINT" --region "$BACKUP_S3_REGION" \
     s3 ls "s3://$BACKUP_S3_BUCKET/postgres/daily/" | awk 'NF == 4 { print $4 }' \
-    | grep -E '^pixel-heart-postgres-[0-9]{8}T[0-9]{6}Z\.dump
-
-echo "Starting PostgreSQL logical backup: $timestamp"
-pg_dump --format=custom --no-owner --no-acl --file="$file" "$DATABASE_URL"
-test -s "$file"
-pg_restore --list "$file" >/dev/null
-
-aws --endpoint-url "$BACKUP_S3_ENDPOINT" --region "$BACKUP_S3_REGION" \
-  s3 cp "$file" "s3://$BACKUP_S3_BUCKET/$key" --only-show-errors
-
-aws --endpoint-url "$BACKUP_S3_ENDPOINT" --region "$BACKUP_S3_REGION" \
-  s3api head-object --bucket "$BACKUP_S3_BUCKET" --key "$key" >/dev/null
-
-echo "Backup uploaded and verified: $key ($(stat -c%s "$file") bytes)"
- | sort | tail -n 1 || true)"
+    | grep -E '^pixel-heart-postgres-[0-9]{8}T[0-9]{6}Z\.dump$' \
+    | sort | tail -n 1 || true)"
   if [ -n "$latest_backup" ]; then
     restore_key="postgres/daily/$latest_backup"
   fi
