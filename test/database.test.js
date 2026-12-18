@@ -69,13 +69,25 @@ test('Postgres migrates old heart records to the 100-pixel capacity', { skip: !p
     assert.ok(mergedCells.some(cell => cell.cellIndex === duplicateWebCell));
     assert.ok(!mergedCells.some(cell => cell.cellIndex === duplicateTelegramCell));
 
+    const raceCode = await store.createLinkCode('web:race-session');
+    const beforeRace = await store.count();
+    await Promise.allSettled([
+      store.add('web:race-session', '#ff3b70', 'web', 'race-session'),
+      store.add('telegram:race-user', '#42bfff', 'telegram', 'race-user'),
+      store.linkExternalAccount(raceCode, 'telegram', 'race-user')
+    ]);
+    assert.equal(await store.count(), beforeRace + 1);
+    assert.equal(await store.hasContributed('web:race-session'), true);
+    assert.equal(await store.hasContributed('telegram:race-user'), true);
+
     const allocated = await Promise.all(
-      Array.from({ length: 35 }, (_, index) =>
+      Array.from({ length: 34 }, (_, index) =>
         store.add('test:visitor:' + index, '#53d6a5')
       )
     );
-    const allCells = [...Array.from({ length: 60 }, (_, index) => index), ...referralCells, duplicateWebCell, ...allocated];
-    assert.equal(new Set(allCells).size, 100);
+    const allCells = await store.aggregate();
+    assert.equal(allCells.length, 100);
+    assert.equal(new Set(allCells.map(cell => cell.cellIndex)).size, 100);
     assert.equal(await store.count(), 100);
 
     await assert.rejects(
