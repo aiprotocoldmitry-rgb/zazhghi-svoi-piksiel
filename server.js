@@ -208,8 +208,19 @@ export async function createStore(pool) {
       const canonical = await this.resolveIdentity(identityKey);
       const code = randomBytes(5).toString('hex').toUpperCase();
       const codeHash = createHash('sha256').update(code).digest('hex');
+      await pool.query('DELETE FROM link_codes WHERE expires_at < NOW() OR used_at < NOW() - INTERVAL \'1 day\'');
       await pool.query("INSERT INTO link_codes(code_hash, identity_key, expires_at) VALUES ($1,$2,NOW() + INTERVAL '10 minutes')", [codeHash, canonical]);
       return code;
+    },
+    async hasLinkedPlatform(identityKey) {
+      const canonical = await this.resolveIdentity(identityKey);
+      const r = await pool.query("SELECT 1 FROM identity_aliases WHERE identity_key = $1 AND alias_key ~ '^(telegram|vk):' LIMIT 1", [canonical]);
+      return r.rowCount > 0;
+    },
+    async linkedPlatforms(identityKey) {
+      const canonical = await this.resolveIdentity(identityKey);
+      const r = await pool.query("SELECT DISTINCT split_part(alias_key, ':', 1) AS platform FROM identity_aliases WHERE identity_key = $1 AND alias_key ~ '^(telegram|vk):'", [canonical]);
+      return r.rows.map(row => row.platform);
     },
     async linkExternalAccount(code, platform, externalUserId) {
       if (!['web','telegram','vk'].includes(platform) || !String(externalUserId || '').trim()) throw new Error('Invalid account link.');
@@ -229,6 +240,11 @@ export async function createStore(pool) {
         const mapped = new Map(aliases.rows.map(row => [row.alias_key, row.identity_key]));
         const owner = mapped.get(ownerRaw) || ownerRaw;
         const external = mapped.get(externalAlias) || externalAlias;
+        if (mapped.has(externalAlias) && owner !== external) {
+          const error = new Error('Этот аккаунт уже связан с другим участником.');
+          error.code = 'ACCOUNT_ALREADY_LINKED';
+          throw error;
+        }
         if (owner !== external) {
           const [ownerContribution, externalContribution] = await Promise.all([
             client.query('SELECT id FROM contributions WHERE identity_key = $1 LIMIT 1', [owner]),
@@ -464,6 +480,11 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
           telegram: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_WEBHOOK_SECRET),
           vk: Boolean(process.env.VK_GROUP_TOKEN && process.env.VK_CALLBACK_SECRET && process.env.VK_CONFIRMATION_CODE)
         });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/link-status') {
+        const sessionId = await ensureWebSession(req, res, store);
+        const platforms = store.linkedPlatforms ? await store.linkedPlatforms('web:' + sessionId) : [];
+        return send(res, 200, { linked: platforms.length > 0, platforms });
       }
       if (req.method === 'POST' && url.pathname === '/api/link-code') {
         const sessionId = await ensureWebSession(req, res, store);
@@ -750,6 +771,9 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
         const color = String(input.color || '').toLowerCase();
         if (!/^#[0-9a-f]{6}$/.test(color)) return send(res, 400, { error: 'Выбери цвет.' });
         const sessionId = await ensureWebSession(req, res, store);
+        if (store.hasLinkedPlatform && !await store.hasLinkedPlatform('web:' + sessionId)) {
+          return send(res, 403, { error: 'Сначала свяжи сайт с аккаунтом Telegram или VK. Так один человек сможет зажечь только один пиксель.' });
+        }
         const referrerToken = String(input.referrerToken || '');
         const validReferrerTokenHash = /^[A-Za-z0-9_-]{40,100}$/.test(referrerToken)
           ? createHash('sha256').update(referrerToken).digest('hex')
