@@ -60,6 +60,10 @@ export async function createStore(pool) {
       const r = await pool.query('SELECT cell_index AS "cellIndex", color, COUNT(*)::int AS count FROM contributions GROUP BY cell_index, color ORDER BY cell_index, count DESC');
       return r.rows;
     },
+    async recent(limit = 8) {
+      const r = await pool.query('SELECT color, created_at AS "createdAt" FROM contributions ORDER BY created_at DESC LIMIT $1', [limit]);
+      return r.rows;
+    },
     async close() { await pool.end(); }
   };
 }
@@ -87,6 +91,10 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
       if (req.method === 'GET' && url.pathname === '/api/heart') {
         const [participants, cells] = await Promise.all([store.count(), store.aggregate()]);
         return send(res, 200, { participants, cells });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/recent') {
+        const recent = typeof store.recent === 'function' ? await store.recent(8) : [];
+        return send(res, 200, { recent });
       }
       if (req.method === 'POST' && url.pathname === '/api/contribute') {
         const input = await body(req);
