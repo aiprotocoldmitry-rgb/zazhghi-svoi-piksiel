@@ -280,7 +280,7 @@ export async function createStore(pool) {
           await client.query('DELETE FROM pending_referrals WHERE identity_key = ANY($1::text[])', [oldKeys]);
           await client.query('UPDATE link_codes SET identity_key = $1 WHERE identity_key = ANY($2::text[])', [canonical, oldKeys]);
           await client.query('UPDATE identity_aliases SET identity_key = $1 WHERE identity_key = ANY($2::text[]) OR alias_key = ANY($2::text[])', [canonical, oldKeys]);
-          await client.query('INSERT INTO identity_aliases(alias_key, identity_key) VALUES ($1,$2),($3,$2) ON CONFLICT(alias_key) DO UPDATE SET identity_key = EXCLUDED.identity_key', [ownerRaw, canonical, externalAlias, canonical]);
+          await client.query('INSERT INTO identity_aliases(alias_key, identity_key) VALUES ($1,$2),($3,$2) ON CONFLICT(alias_key) DO UPDATE SET identity_key = EXCLUDED.identity_key', [ownerRaw, canonical, externalAlias]);
         }
         await client.query('UPDATE link_codes SET used_at = NOW() WHERE code_hash = $1', [codeHash]);
         await client.query('COMMIT');
