@@ -30,13 +30,13 @@ test('Postgres migrates old heart records to the 1,368-pixel capacity', { skip: 
     assert.equal(await store.count(), 120);
 
     const allocated = await Promise.all(
-      Array.from({ length: 25 }, (_, index) =>
+      Array.from({ length: 100 }, (_, index) =>
         store.add('test:visitor:' + index, '#53d6a5')
       )
     );
     const allCells = [...Array.from({ length: 120 }, (_, index) => index), ...allocated];
-    assert.equal(new Set(allCells).size, 145);
-    assert.equal(await store.count(), 145);
+    assert.equal(new Set(allCells).size, 220);
+    assert.equal(await store.count(), 220);
 
     await assert.rejects(
       pool.query(
