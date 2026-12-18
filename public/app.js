@@ -1,0 +1,64 @@
+const svg = document.querySelector('#heart');
+const countEl = document.querySelector('#count');
+const statusEl = document.querySelector('#status');
+const hintEl = document.querySelector('#hint');
+const toastEl = document.querySelector('#toast');
+const NS = 'http://www.w3.org/2000/svg';
+const COLS = 64, ROWS = 41, CELL = 10;
+let selectedColor = '#ff3b70';
+let contributed = false;
+const viewerId = getViewerId();
+const centers = [];
+
+function getViewerId(){
+  let id = localStorage.getItem('pixel-heart-viewer');
+  if(!id){ id = crypto.randomUUID(); localStorage.setItem('pixel-heart-viewer',id); }
+  return id;
+}
+function insideHeart(x,y){
+  const nx = (x - 320) / 270;
+  const ny = (205 - y) / 185;
+  return Math.pow(nx*nx + ny*ny - 1,3) - nx*nx*ny*ny*ny <= 0;
+}
+function buildHeart(){
+  const frag = document.createDocumentFragment();
+  for(let row=0; row<ROWS; row++) for(let col=0; col<COLS; col++){
+    const x = 5 + col*CELL, y = 5 + row*CELL;
+    if(!insideHeart(x+CELL/2,y+CELL/2)) continue;
+    const index = row*COLS+col;
+    centers.push({index,x:x+CELL/2,y:y+CELL/2});
+    const rect = document.createElementNS(NS,'rect');
+    rect.setAttribute('x',x);rect.setAttribute('y',y);rect.setAttribute('width',CELL-1);rect.setAttribute('height',CELL-1);rect.setAttribute('rx','2');rect.setAttribute('class','cell');rect.dataset.index=index;rect.setAttribute('fill','#211923');rect.setAttribute('tabindex','0');rect.setAttribute('role','button');rect.setAttribute('aria-label',`Ячейка ${index+1}`);
+    rect.addEventListener('click',()=>contribute(index));
+    rect.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();contribute(index)}});
+    frag.append(rect);
+  }
+  svg.append(frag);
+}
+function toast(message){toastEl.textContent=message;toastEl.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>toastEl.classList.remove('show'),3000)}
+function blend(hexes){
+  if(!hexes.length)return '#211923';
+  const sums=[0,0,0];let total=0;
+  for(const item of hexes){const c=item.color;const n=item.count;total+=n;for(let i=0;i<3;i++)sums[i]+=parseInt(c.slice(1+i*2,3+i*2),16)*n;}
+  return '#'+sums.map(v=>Math.round(v/total).toString(16).padStart(2,'0')).join('');
+}
+function render(data){
+  countEl.textContent=Number(data.participants).toLocaleString('ru-RU');
+  const groups=new Map();for(const item of data.cells){if(!groups.has(item.cellIndex))groups.set(item.cellIndex,[]);groups.get(item.cellIndex).push(item)}
+  svg.querySelectorAll('.cell').forEach(cell=>{const items=groups.get(Number(cell.dataset.index));if(items){cell.setAttribute('fill',blend(items));cell.style.filter='drop-shadow(0 0 2px '+blend(items)+')';cell.style.opacity='1'} });
+}
+async function refresh(){try{const r=await fetch('/api/heart');if(!r.ok)throw new Error();render(await r.json());statusEl.textContent='Сердце онлайн';}catch{statusEl.textContent='Нет связи с сервером';}}
+async function contribute(cellIndex){
+  if(contributed){toast('Твой вклад уже здесь ❤️');return;}
+  hintEl.textContent='Сохраняем твой цвет…';
+  try{
+    const r=await fetch('/api/contribute',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({viewerId,cellIndex,color:selectedColor})});
+    const result=await r.json();
+    if(!r.ok){if(r.status===409){contributed=true;localStorage.setItem('pixel-heart-contributed','1');}throw new Error(result.error||'Не удалось сохранить вклад.');}
+    contributed=true;localStorage.setItem('pixel-heart-contributed','1');hintEl.textContent='Ты стал частью общего сердца. Спасибо!';toast('Твой цвет теперь в общем сердце ❤️');await refresh();
+  }catch(e){hintEl.textContent='Выбери ячейку, чтобы оставить свой цвет';toast(e.message||'Ошибка соединения. Попробуй ещё раз.');}
+}
+document.querySelectorAll('.swatch').forEach(button=>button.addEventListener('click',()=>{selectedColor=button.dataset.color;document.querySelectorAll('.swatch').forEach(b=>b.classList.toggle('active',b===button));}));
+contributed=localStorage.getItem('pixel-heart-contributed')==='1';
+if(contributed)hintEl.textContent='Твой вклад уже хранится в сердце';
+buildHeart();refresh();setInterval(refresh,15000);
