@@ -133,7 +133,7 @@ export async function createStore(pool) {
           throw error;
         }
         const available = await client.query(
-          'SELECT candidate AS "cellIndex" FROM generate_series(0, $1 - 1) AS candidate WHERE NOT EXISTS (SELECT 1 FROM contributions WHERE cell_index = candidate) ORDER BY candidate LIMIT 1',
+          'SELECT candidates.candidate_index AS "cellIndex" FROM generate_series(0, $1 - 1) AS candidates(candidate_index) WHERE NOT EXISTS (SELECT 1 FROM contributions WHERE contributions.cell_index = candidates.candidate_index) ORDER BY candidates.candidate_index LIMIT 1',
           [HEART_CAPACITY]
         );
         if (!available.rowCount) {

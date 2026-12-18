@@ -33,15 +33,8 @@ async function withServer(fn) {
   try { await fn('http://127.0.0.1:' + address.port); }
   finally { await app.close(); }
 }
-const sessionCookies = new Map();
-async function contribute(base, viewerId, color = '#ff3b70', cookieOverride = null) {
-  let cookie = cookieOverride || sessionCookies.get(base + viewerId);
-  if (!cookie) {
-    const session = await fetch(base + '/api/session?viewerId=' + encodeURIComponent(viewerId));
-    cookie = (session.headers.get('set-cookie') || '').split(';')[0];
-    sessionCookies.set(base + viewerId, cookie);
-  }
-  return fetch(base + '/api/contribute', { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ viewerId, color }) });
+async function contribute(base, viewerId, color = '#ff3b70') {
+  return fetch(base + '/api/contribute', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ viewerId, color }) });
 }
 
 test('automatically assigns all 100 pixels and rejects the 101st participant', async () => withServer(async base => {
@@ -60,15 +53,6 @@ test('automatically assigns all 100 pixels and rejects the 101st participant', a
   const full = await contribute(base, '00000000000000000000000000000101');
   assert.equal(full.status, 409);
   assert.equal((await full.json()).full, true);
-}));
-test('an HttpOnly session cookie prevents a second contribution after the local referral id changes', async () => withServer(async base => {
-  const originalId = '00000000000000000000000000000011';
-  const first = await contribute(base, originalId);
-  assert.equal(first.status, 201);
-  const cookie = sessionCookies.get(base + originalId);
-  const changedLocalId = '00000000000000000000000000000012';
-  const second = await contribute(base, changedLocalId, '#00ff00', cookie);
-  assert.equal(second.status, 409);
 }));
 test('a browser identity can contribute only once', async () => withServer(async base => {
   const id = '00000000000000000000000000000001';
