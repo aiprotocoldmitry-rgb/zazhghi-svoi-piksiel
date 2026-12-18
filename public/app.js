@@ -51,7 +51,7 @@ function render(data){
   const groups=new Map();for(const item of data.cells){if(!groups.has(item.cellIndex))groups.set(item.cellIndex,[]);groups.get(item.cellIndex).push(item)}
   svg.querySelectorAll('.cell').forEach(cell=>{const items=groups.get(Number(cell.dataset.index));if(items){cell.setAttribute('fill',blend(items));cell.style.filter='drop-shadow(0 0 2px '+blend(items)+')';cell.style.opacity='1'} });
 }
-const colorNames={'#ff3b70':'рубин',' #ff8a3d':'янтарь','#ff8a3d':'янтарь','#ffd447':'золото','#53d6a5':'изумруд','#42bfff':'лазурь','#8d73ff':'аметист','#f3f0e8':'жемчуг'};
+const colorNames={'#ff3b70':'рубин','#ff8a3d':'янтарь','#ffd447':'золото','#53d6a5':'изумруд','#42bfff':'лазурь','#8d73ff':'аметист','#f3f0e8':'жемчуг'};
 async function refreshRecent(){
   if(!recentList)return;
   try{
