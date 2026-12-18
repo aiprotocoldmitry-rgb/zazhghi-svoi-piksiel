@@ -82,7 +82,7 @@ function render(data){
   heartFull = Number(data.remaining ?? 0) <= 0;
   if(participateButton){
     participateButton.disabled=checkingContributionStatus||contributed||heartFull;
-    if(heartFull&&!contributed){participateButton.textContent='Сердце заполнено';hintEl.textContent='Все сто пикселей уже зажжены. Спасибо каждому участнику!';}
+    if(heartFull&&!contributed){participateButton.textContent='Сердце заполнено';hintEl.textContent='Все сто пикселей уже зажжены. Спасибо каждому участнику!';document.querySelectorAll('.swatch').forEach(button=>button.disabled=true);}
   }
   svg.classList.toggle('lit',participants>0);
   const energy=Math.min(1,participants/100);
@@ -144,7 +144,7 @@ async function contribute(){
     if(!r.ok){if(r.status===409&&!result.full&&result.code!=='CELL_TAKEN'){contributed=true;localStorage.setItem('pixel-heart-contributed','1');participateButton.disabled=true;participateButton.textContent='Ты уже участвуешь';}if(result.full||result.code==='CELL_TAKEN'){await refresh();}throw new Error(result.error||'Не удалось сохранить вклад.');}
     contributed=true;localStorage.setItem('pixel-heart-contributed','1');participateButton.disabled=true;participateButton.textContent='Ты уже участвуешь';pendingReferrerId='';localStorage.removeItem('pixel-heart-pending-referrer');hintEl.textContent='Ты стал частью общего сердца. Спасибо!';toast('Твой цвет теперь в общем сердце ❤️');await refresh();
   }catch(e){hintEl.textContent='Выбери цвет, чтобы зажечь свой пиксель';toast(e.message||'Ошибка соединения. Попробуй ещё раз.');}
-  finally{submittingContribution=false;document.querySelectorAll('.swatch').forEach(button=>button.disabled=contributed);}
+  finally{submittingContribution=false;document.querySelectorAll('.swatch').forEach(button=>button.disabled=contributed||heartFull);}
 }
 document.querySelectorAll('.swatch').forEach(button=>button.addEventListener('click',()=>{selectedColor=button.dataset.color;document.querySelectorAll('.swatch').forEach(b=>b.classList.toggle('active',b===button));if(participationStarted&&!contributed){hintEl.textContent='Зажигаем твой пиксель…';contribute();}}));
 const participateButton=document.querySelector('#participate');
@@ -153,7 +153,7 @@ participateButton.addEventListener('click',()=>{
   if(contributed){toast('Твой вклад уже в сердце ❤️');return;}
   if(heartFull){toast('Все сто пикселей уже зажжены.');return;}
   participationStarted=true;
-  participateButton.textContent='Выбери цвет и пиксель';
+  participateButton.textContent='Выбери цвет';
   participateButton.setAttribute('aria-pressed','true');
   hintEl.textContent='Выбери цвет — он сразу зажжёт один свободный пиксель.';
   document.querySelector('#palette').scrollIntoView({behavior:'smooth',block:'center'});

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { createAppServer, getValidHeartCellIndices, isValidHeartCell } from '../server.js';
 
 function memoryStore() {
@@ -92,3 +93,12 @@ test('concurrent participants receive different pixels automatically', async () 
   const indices = await Promise.all(responses.map(async response=>(await response.json()).cellIndex));
   assert.equal(new Set(indices).size,25);
 }));
+
+test('the visible heart contains exactly 100 pixels and color selection lights one automatically', async () => {
+  const source = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+  const match = source.match(/const PIXEL_ROWS = (\\[[\\s\\S]*?\\]);/);
+  assert.ok(match, 'pixel layout must be defined');
+  const rows = JSON.parse(match[1]);
+  assert.equal(rows.reduce((total, row) => total + row.length, 0), 100);
+  assert.match(source, /if\\(participationStarted&&!contributed\\)\\{hintEl\\.textContent='Зажигаем твой пиксель…';contribute\\(\\);\\}/);
+});
