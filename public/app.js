@@ -21,6 +21,7 @@ let submittingContribution = false;
 let heartFull = false;
 
 let sessionReferralToken = '';
+let sessionReady = false;
 const inviteUrl = new URL(location.href);
 const incomingReferrerId = inviteUrl.searchParams.get('ref');
 if(incomingReferrerId && /^[A-Za-z0-9_-]{40,100}$/.test(incomingReferrerId)){
@@ -29,10 +30,17 @@ if(incomingReferrerId && /^[A-Za-z0-9_-]{40,100}$/.test(incomingReferrerId)){
   history.replaceState({},'',inviteUrl.pathname+inviteUrl.search+inviteUrl.hash);
 }
 let pendingReferrerId = localStorage.getItem('pixel-heart-pending-referrer') || '';
-async function getSessionReferralToken(){
-  if(sessionReferralToken)return sessionReferralToken;
+async function ensureSession(){
+  if(sessionReady)return;
   const response=await fetch('/api/session');
   if(!response.ok)throw new Error('Не удалось создать сессию.');
+  sessionReady=true;
+}
+async function getSessionReferralToken(){
+  if(sessionReferralToken)return sessionReferralToken;
+  await ensureSession();
+  const response=await fetch('/api/referral-link');
+  if(!response.ok)throw new Error('Не удалось подготовить ссылку.');
   const data=await response.json();
   sessionReferralToken=data.referralToken;
   if(pendingReferrerId===sessionReferralToken){
@@ -151,7 +159,7 @@ async function contribute(){
   document.querySelectorAll('.swatch').forEach(button=>button.disabled=true);
   hintEl.textContent='Зажигаем твой пиксель…';
   try{
-    await getSessionReferralToken();
+    await ensureSession();
     const r=await fetch('/api/contribute',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({color:selectedColor,referrerToken:pendingReferrerId})});
     const result=await r.json();
     if(!r.ok){if(r.status===409&&!result.full&&result.code!=='CELL_TAKEN'){contributed=true;localStorage.setItem('pixel-heart-contributed','1');participateButton.disabled=true;participateButton.textContent='Ты уже участвуешь';}if(result.full||result.code==='CELL_TAKEN'){await refresh();}throw new Error(result.error||'Не удалось сохранить вклад.');}
@@ -187,7 +195,7 @@ contributed=localStorage.getItem('pixel-heart-contributed')==='1';
 if(contributed)hintEl.textContent='Твой вклад уже хранится в сердце';
 async function checkContributionStatus(){
   try{
-    await getSessionReferralToken();
+    await ensureSession();
     const response=await fetch('/api/contribution-status');
     if(response.ok){const result=await response.json();contributed=Boolean(result.contributed);if(contributed)localStorage.setItem('pixel-heart-contributed','1');}
   }catch{}
