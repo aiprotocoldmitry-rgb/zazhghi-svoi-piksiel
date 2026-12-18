@@ -1,24 +1,54 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createStore } from '../server.js';
+import { createAppServer } from '../server.js';
 
-test('database stores more than one hundred contributions without a fixed cap', () => {
-  const dir=mkdtempSync(join(tmpdir(),'heart-test-')); const store=createStore(join(dir,'test.sqlite'));
-  try { for(let i=0;i<150;i++) store.add(`viewer-${String(i).padStart(16,'0')}`,i%2624,'#ff3b70'); assert.equal(store.count(),150); assert.equal(store.aggregate().reduce((n,x)=>n+x.count,0),150); }
-  finally { store.close(); rmSync(dir,{recursive:true,force:true}); }
-});
+function memoryStore() {
+  const rows = new Map();
+  return {
+    async health() {},
+    async count() { return rows.size; },
+    async aggregate() {
+      const groups = new Map();
+      for (const row of rows.values()) {
+        const key = row.cellIndex + ':' + row.color;
+        const item = groups.get(key) || { cellIndex: row.cellIndex, color: row.color, count: 0 };
+        item.count++;
+        groups.set(key, item);
+      }
+      return [...groups.values()];
+    },
+    async add(key, cellIndex, color) {
+      if (rows.has(key)) { const error = new Error('duplicate'); error.code = '23505'; throw error; }
+      rows.set(key, { cellIndex, color });
+    }
+  };
+}
+async function withServer(fn) {
+  const app = createAppServer({ store: memoryStore(), port: 0 });
+  const address = await app.listen();
+  try { await fn('http://127.0.0.1:' + address.port); }
+  finally { await app.close(); }
+}
+async function contribute(base, viewerId, cellIndex, color = '#ff3b70') {
+  return fetch(base + '/api/contribute', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ viewerId, cellIndex, color }) });
+}
 
-test('each viewer can contribute only once', () => {
-  const dir=mkdtempSync(join(tmpdir(),'heart-test-')); const store=createStore(join(dir,'test.sqlite'));
-  try { store.add('viewer-000000000001',12,'#ff3b70'); assert.equal(store.has('viewer-000000000001'),true); assert.throws(()=>store.add('viewer-000000000001',13,'#42bfff')); assert.equal(store.count(),1); }
-  finally { store.close(); rmSync(dir,{recursive:true,force:true}); }
-});
-
-test('aggregates colors independently per visual cell', () => {
-  const dir=mkdtempSync(join(tmpdir(),'heart-test-')); const store=createStore(join(dir,'test.sqlite'));
-  try { store.add('viewer-000000000001',7,'#ff0000');store.add('viewer-000000000002',7,'#00ff00');store.add('viewer-000000000003',8,'#0000ff'); const rows=store.aggregate();assert.equal(rows.length,3);assert.equal(rows.filter(x=>x.cellIndex===7).reduce((n,x)=>n+x.count,0),2); }
-  finally { store.close(); rmSync(dir,{recursive:true,force:true}); }
-});
+test('accepts more than 100 unique contributions', async () => withServer(async base => {
+  for (let i = 1; i <= 150; i++) assert.equal((await contribute(base, String(i).padStart(32, '0'), i % 2624)).status, 201);
+  const data = await (await fetch(base + '/api/heart')).json();
+  assert.equal(data.participants, 150);
+  assert.equal(data.cells.reduce((n, item) => n + item.count, 0), 150);
+}));
+test('a browser identity can contribute only once', async () => withServer(async base => {
+  const id = '00000000000000000000000000000001';
+  assert.equal((await contribute(base, id, 12)).status, 201);
+  assert.equal((await contribute(base, id, 13)).status, 409);
+}));
+test('aggregates colors independently per visual cell', async () => withServer(async base => {
+  await contribute(base, '00000000000000000000000000000001', 7, '#ff0000');
+  await contribute(base, '00000000000000000000000000000002', 7, '#00ff00');
+  await contribute(base, '00000000000000000000000000000003', 8, '#0000ff');
+  const data = await (await fetch(base + '/api/heart')).json();
+  assert.equal(data.cells.length, 3);
+  assert.equal(data.cells.filter(x => x.cellIndex === 7).reduce((n, x) => n + x.count, 0), 2);
+}));
