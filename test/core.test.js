@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAppServer } from '../server.js';
+import { createAppServer, getValidHeartCellIndices, isValidHeartCell } from '../server.js';
 
 function memoryStore() {
   const rows = new Map();
@@ -34,7 +34,9 @@ async function contribute(base, viewerId, cellIndex, color = '#ff3b70') {
 }
 
 test('accepts more than 100 unique contributions', async () => withServer(async base => {
-  for (let i = 1; i <= 150; i++) assert.equal((await contribute(base, String(i).padStart(32, '0'), i % 2624)).status, 201);
+  const validCells = getValidHeartCellIndices();
+  assert.ok(validCells.length >= 150);
+  for (let i = 1; i <= 150; i++) assert.equal((await contribute(base, String(i).padStart(32, '0'), validCells[i - 1])).status, 201);
   const data = await (await fetch(base + '/api/heart')).json();
   assert.equal(data.participants, 150);
   assert.equal(data.cells.reduce((n, item) => n + item.count, 0), 150);
@@ -51,4 +53,12 @@ test('aggregates colors independently per visual cell', async () => withServer(a
   const data = await (await fetch(base + '/api/heart')).json();
   assert.equal(data.cells.length, 3);
   assert.equal(data.cells.filter(x => x.cellIndex === 7).reduce((n, x) => n + x.count, 0), 2);
+}));
+
+test('rejects grid positions outside the heart silhouette', async () => withServer(async base => {
+  assert.equal(isValidHeartCell(0), false);
+  assert.equal(isValidHeartCell(32 * 0 + 0), false);
+  assert.equal(isValidHeartCell(20 * 64 + 32), true);
+  assert.equal((await contribute(base, '00000000000000000000000000000001', 0)).status, 400);
+  assert.equal((await contribute(base, '00000000000000000000000000000002', 20 * 64 + 32)).status, 201);
 }));
