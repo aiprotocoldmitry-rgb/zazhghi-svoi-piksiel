@@ -34,13 +34,15 @@ async function contribute(base, viewerId, cellIndex, color = '#ff3b70') {
   return fetch(base + '/api/contribute', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ viewerId, cellIndex, color }) });
 }
 
-test('accepts more than 100 unique contributions', async () => withServer(async base => {
+test('accepts exactly 100 unique contributions and rejects the 101st pixel', async () => withServer(async base => {
   const validCells = getValidHeartCellIndices();
-  assert.ok(validCells.length >= 150);
-  for (let i = 1; i <= 150; i++) assert.equal((await contribute(base, String(i).padStart(32, '0'), validCells[i - 1])).status, 201);
+  assert.equal(validCells.length, 100);
+  for (let i = 1; i <= 100; i++) assert.equal((await contribute(base, String(i).padStart(32, '0'), validCells[i - 1])).status, 201);
   const data = await (await fetch(base + '/api/heart')).json();
-  assert.equal(data.participants, 150);
-  assert.equal(data.cells.reduce((n, item) => n + item.count, 0), 150);
+  assert.equal(data.participants, 100);
+  assert.equal(data.capacity, 100);
+  assert.equal(data.remaining, 0);
+  assert.equal((await contribute(base, '00000000000000000000000000000101', 100)).status, 400);
 }));
 test('a browser identity can contribute only once', async () => withServer(async base => {
   const validCells = getValidHeartCellIndices();
@@ -67,10 +69,10 @@ test('a visual cell cannot be claimed by two different browser identities', asyn
   assert.equal((await response.json()).code, 'CELL_TAKEN');
 }));
 
-test('rejects grid positions outside the heart silhouette', async () => withServer(async base => {
-  assert.equal(isValidHeartCell(0), false);
-  const centerCell = 20 * 64 + 32;
-  assert.equal(isValidHeartCell(centerCell), true);
-  assert.equal((await contribute(base, '00000000000000000000000000000001', 0)).status, 400);
-  assert.equal((await contribute(base, '00000000000000000000000000000002', centerCell)).status, 201);
+test('accepts all 100 heart pixels and rejects indices outside the heart', async () => withServer(async base => {
+  assert.equal(isValidHeartCell(0), true);
+  assert.equal(isValidHeartCell(99), true);
+  assert.equal(isValidHeartCell(100), false);
+  assert.equal((await contribute(base, '00000000000000000000000000000001', 0)).status, 201);
+  assert.equal((await contribute(base, '00000000000000000000000000000002', 100)).status, 400);
 }));

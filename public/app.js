@@ -7,13 +7,13 @@ const toastEl = document.querySelector('#toast');
 const recentList = document.querySelector('#recent-list');
 const storyList = document.querySelector('#story-list');
 const NS = 'http://www.w3.org/2000/svg';
-const COLS = 64, ROWS = 47, CELL = 10, TOP_ROWS = 6, OLD_CELL_COUNT = 64 * 41;
+const COLS = 12, ROWS = 10, CELL = 26;
+const PIXEL_ROWS = [[0,1,2,9,10,11],[0,1,2,3,4,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],[0,1,2,3,4,5,6,7,8,9,10,11],[1,2,3,4,5,6,7,8,9,10],[2,3,4,5,6,7,8,9],[3,4,5,6,7,8]];
 let selectedColor = '#ff3b70';
 let contributed = false;
 let checkingContributionStatus = true;
 let participationStarted = false;
 const viewerId = getViewerId();
-const centers = [];
 
 function getViewerId(){
   let id = localStorage.getItem('pixel-heart-viewer');
@@ -28,10 +28,41 @@ if(incomingReferrerId && /^[a-f0-9-]{16,80}$/i.test(incomingReferrerId) && incom
   history.replaceState({},'',inviteUrl.pathname+inviteUrl.search+inviteUrl.hash);
 }
 let pendingReferrerId = localStorage.getItem('pixel-heart-pending-referrer') || '';
-function insideHeart(x,y){
-  const nx = (x - 320) / 210;
-  const ny = (205 - y) / 185;
-  return Math.pow(nx*nx + ny*ny - 1,3) - nx*nx*ny*ny*ny <= 0;
+function buildHeart(){
+  const frag = document.createDocumentFragment();
+  let index = 0;
+  for(let row=0; row<PIXEL_ROWS.length; row++){
+    for(const col of PIXEL_ROWS[row]){
+      const rect = document.createElementNS(NS,'rect');
+      rect.setAttribute('x',col*CELL+1);
+      rect.setAttribute('y',row*CELL+1);
+      rect.setAttribute('width',CELL-2);
+      rect.setAttribute('height',CELL-2);
+      rect.setAttribute('rx','4');
+      rect.setAttribute('class','cell');
+      rect.dataset.index=index;
+      rect.setAttribute('fill','#160d16');
+      rect.setAttribute('tabindex','0');
+      rect.setAttribute('role','button');
+      rect.setAttribute('aria-label',`Пиксель ${index+1} из 100`);
+      rect.addEventListener('click',()=>contribute(index));
+      rect.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();contribute(index)}});
+      frag.append(rect);
+      index++;
+    }
+  }
+  svg.setAttribute('viewBox',`0 0 ${COLS*CELL} ${ROWS*CELL}`);
+  svg.setAttribute('preserveAspectRatio','xMidYMid meet');
+  const ribbon = document.createElementNS(NS,'path');
+  ribbon.setAttribute('class','ribbon');
+  const ribbonMotion = document.createElementNS(NS,'animate');
+  ribbonMotion.setAttribute('attributeName','d');
+  ribbonMotion.setAttribute('dur','16s');
+  ribbonMotion.setAttribute('repeatCount','indefinite');
+  ribbonMotion.setAttribute('values','M 3 130 C 50 42, 98 206, 154 126 S 258 66, 309 130;M 3 132 C 54 205, 96 48, 154 130 S 258 200, 309 118;M 3 130 C 50 42, 98 206, 154 126 S 258 66, 309 130');
+  ribbon.append(ribbonMotion);
+  frag.append(ribbon);
+  svg.append(frag);
 }
 function buildHeart(){
   const frag = document.createDocumentFragment();

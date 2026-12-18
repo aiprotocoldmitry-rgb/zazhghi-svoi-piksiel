@@ -26,11 +26,8 @@ async function savePhoto(buffer, contentType) {
   return objectKey;
 }
 
-const HEART_COLS = 64;
-const HEART_ROWS = 41;
-const HEART_TOP_ROWS = 6;
-const HEART_OLD_CELL_COUNT = HEART_COLS * HEART_ROWS;
-const HEART_MAX_CELL_INDEX = HEART_OLD_CELL_COUNT + HEART_COLS * HEART_TOP_ROWS;
+const HEART_CAPACITY = 100;
+const HEART_MAX_CELL_INDEX = HEART_CAPACITY;
 function insideHeart(x, y) {
   const nx = (x - 320) / 210;
   const ny = (205 - y) / 185;
@@ -38,24 +35,12 @@ function insideHeart(x, y) {
 }
 
 export function isValidHeartCell(index) {
-  if (!Number.isSafeInteger(index) || index < 0 || index >= HEART_MAX_CELL_INDEX) return false;
-  const isTopRow = index >= HEART_OLD_CELL_COUNT;
-  const mappedIndex = isTopRow ? index - HEART_OLD_CELL_COUNT : index;
-  const col = mappedIndex % HEART_COLS;
-  const row = Math.floor(mappedIndex / HEART_COLS);
-  const y = isTopRow ? -50 + row * 10 : 10 + row * 10;
-  return insideHeart(10 + col * 10, y);
+  return Number.isSafeInteger(index) && index >= 0 && index < HEART_CAPACITY;
 }
 
 export function getValidHeartCellIndices() {
-  const indices = [];
-  for (let index = 0; index < HEART_MAX_CELL_INDEX; index++) {
-    if (isValidHeartCell(index)) indices.push(index);
-  }
-  return indices;
+  return Array.from({ length: HEART_CAPACITY }, (_, index) => index);
 }
-const HEART_CAPACITY = getValidHeartCellIndices().length;
-
 
 export async function createPool(connectionString = process.env.DATABASE_URL) {
   if (!connectionString) throw new Error('DATABASE_URL не задан.');
@@ -91,12 +76,28 @@ export async function createStore(pool) {
   `);
   await pool.query(`
     DO $migration$
+    DECLARE
+      current_count INTEGER;
     BEGIN
-      IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_check') THEN
-        ALTER TABLE contributions DROP CONSTRAINT contributions_cell_index_check;
-      END IF;
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v2') THEN
-        ALTER TABLE contributions ADD CONSTRAINT contributions_cell_index_range_v2 CHECK (cell_index >= 0 AND cell_index < 3008);
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v3') THEN
+        SELECT COUNT(*) INTO current_count FROM contributions;
+        IF current_count > 100 THEN
+          RAISE EXCEPTION 'Cannot reduce the heart to 100 pixels: % contributions already exist.', current_count;
+        END IF;
+        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_check;
+        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_range_v2;
+        UPDATE contributions SET cell_index = cell_index + 10000;
+        WITH ranked AS (
+          SELECT id, ROW_NUMBER() OVER (ORDER BY created_at, id) - 1 AS new_index
+          FROM contributions
+        )
+        UPDATE contributions AS contribution
+        SET cell_index = ranked.new_index
+        FROM ranked
+        WHERE contribution.id = ranked.id;
+        ALTER TABLE contributions
+          ADD CONSTRAINT contributions_cell_index_range_v3
+          CHECK (cell_index >= 0 AND cell_index < 100);
       END IF;
     END; $migration$;
   `);
