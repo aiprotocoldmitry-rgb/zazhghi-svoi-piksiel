@@ -129,7 +129,10 @@ export async function createStore(pool) {
       return r.rowCount > 0;
     },
     async referralCount(referrerKey) {
-      const r = await pool.query('SELECT COUNT(*)::int AS n FROM referrals WHERE referrer_key = $1', [referrerKey]);
+      const r = await pool.query(
+        'SELECT COUNT(*)::int AS n FROM referrals referral JOIN contributions referrer ON referrer.identity_key = referral.referrer_key WHERE referral.referrer_key = $1',
+        [referrerKey]
+      );
       return Number(r.rows[0].n);
     },
     async addStory(platform, externalUserId, objectKey, contentType) {
@@ -165,10 +168,7 @@ export async function createStore(pool) {
           const token = await client.query('SELECT referrer_key FROM referral_tokens WHERE token_hash = $1 LIMIT 1', [referrerTokenHash]);
           const referrerKey = token.rows[0]?.referrer_key;
           if (referrerKey && referrerKey !== identityKey) {
-            const referrer = await client.query('SELECT 1 FROM contributions WHERE identity_key = $1 LIMIT 1', [referrerKey]);
-            if (referrer.rowCount) {
-              await client.query('INSERT INTO referrals(referrer_key, invited_key) VALUES ($1,$2) ON CONFLICT (invited_key) DO NOTHING', [referrerKey, identityKey]);
-            }
+            await client.query('INSERT INTO referrals(referrer_key, invited_key) VALUES ($1,$2) ON CONFLICT (invited_key) DO NOTHING', [referrerKey, identityKey]);
           }
         }
         await client.query('COMMIT');
