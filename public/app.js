@@ -118,7 +118,7 @@ function render(data){
   if(capacityEl)capacityEl.textContent='Свободно пикселей: '+Math.max(0,Number(data.remaining??0)).toLocaleString('ru-RU');
   heartFull = Number(data.remaining ?? 0) <= 0;
   if(participateButton){
-    participateButton.disabled=checkingContributionStatus||contributed||heartFull;
+    participateButton.disabled=checkingContributionStatus||contributed||heartFull||!identityLinked;
     if(heartFull&&!contributed){participateButton.textContent='Сердце заполнено';hintEl.textContent='Все пиксели уже зажжены. Спасибо каждому участнику!';document.querySelectorAll('.swatch').forEach(button=>button.disabled=true);}
   }
   svg.classList.toggle('lit',participants>0);
