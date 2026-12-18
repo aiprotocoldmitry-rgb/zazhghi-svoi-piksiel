@@ -44,6 +44,14 @@ test('Postgres migrates old heart records to the 100-pixel capacity', { skip: !p
     referralCells.push(await store.add('web:late-inviter', '#ff3b70', 'web', 'late-inviter'));
     assert.equal(await store.referralCount('web:late-inviter'), 0);
 
+    const linkCode = await store.createLinkCode('web:inviter');
+    await store.linkExternalAccount(linkCode, 'telegram', 'telegram-user-1');
+    assert.equal(await store.hasContributed('telegram:telegram-user-1'), true);
+    assert.deepEqual(await store.linkedPlatforms('web:inviter'), ['telegram']);
+    const secondLinkCode = await store.createLinkCode('web:inviter');
+    await store.linkExternalAccount(secondLinkCode, 'vk', 'vk-user-1');
+    assert.deepEqual((await store.linkedPlatforms('web:inviter')).sort(), ['telegram','vk']);
+
     const allocated = await Promise.all(
       Array.from({ length: 36 }, (_, index) =>
         store.add('test:visitor:' + index, '#53d6a5')
