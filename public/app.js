@@ -34,6 +34,9 @@ if(incomingReferrerId && /^[a-f0-9-]{16,80}$/i.test(incomingReferrerId) && incom
   history.replaceState({},'',inviteUrl.pathname+inviteUrl.search+inviteUrl.hash);
 }
 let pendingReferrerId = localStorage.getItem('pixel-heart-pending-referrer') || '';
+if(pendingReferrerId){
+  fetch('/api/referral',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({viewerId,referrerId:pendingReferrerId})}).catch(()=>{});
+}
 function buildHeart(){
   const frag = document.createDocumentFragment();
   let index = 0;
