@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash, randomBytes } from 'node:crypto';
-import { createAppServer, getValidHeartCellIndices, isAllowedVkPhotoUrl, isValidHeartCell } from '../server.js';
+import { createAppServer, getValidHeartCellIndices, isAllowedVkPhotoUrl, isValidHeartCell, isValidImageBuffer } from '../server.js';
 
 const CAPACITY = 1368;
 
@@ -10,11 +10,13 @@ function memoryStore() {
   const rows = new Map();
   const referrals = new Map();
   const referralTokens = new Map();
+  const stories = [];
   return {
     async health() {},
     async hasContributed(key) { return rows.has(key); },
     async count() { return rows.size; },
-    async getStories() { return []; },
+    async getStories() { return stories; },
+    async addStory(platform, externalUserId, objectKey, contentType) { stories.push({ platform, externalUserId, objectKey, contentType }); },
     async referralCount(key) { return rows.has(key) ? [...referrals.values()].filter(value => value === key).length : 0; },
     async createReferralToken(identityKey) {
       const token = randomBytes(32).toString('base64url');
@@ -36,10 +38,10 @@ function memoryStore() {
     }
   };
 }
-async function withServer(fn) {
-  const app = createAppServer({ store: memoryStore(), port: 0 });
+async function withServer(fn, store = memoryStore(), photoStorage = async () => 'story/test.jpg') {
+  const app = createAppServer({ store, port: 0, photoStorage });
   const address = await app.listen();
-  try { await fn('http://127.0.0.1:' + address.port); }
+  try { await fn('http://127.0.0.1:' + address.port, store); }
   finally { await app.close(); }
 }
 const sessionCookies = new Map();
@@ -57,6 +59,43 @@ async function referralCount(base, cookie) {
   const response = await fetch(base + '/api/referral-count', { headers: cookie ? { cookie } : {} });
   return response.json();
 }
+
+test('photo validation checks actual JPEG, PNG and WebP signatures', () => {
+  assert.equal(isValidImageBuffer(Buffer.from([0xff,0xd8,0xff,0x00]), 'image/jpeg'), true);
+  assert.equal(isValidImageBuffer(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]), 'image/png'), true);
+  assert.equal(isValidImageBuffer(Buffer.from('RIFF0000WEBP'), 'image/webp'), true);
+  assert.equal(isValidImageBuffer(Buffer.from('not an image'), 'image/jpeg'), false);
+  assert.equal(isValidImageBuffer(Buffer.from([0xff,0xd8,0xff]), 'image/png'), false);
+});
+
+test('website photo upload requires a contribution and stores only validated images', async () => {
+  const store = memoryStore();
+  await withServer(async base => {
+    const unregistered = await fetch(base + '/api/session');
+    const unregisteredCookie = (unregistered.headers.get('set-cookie') || '').split(';')[0];
+    const denied = await fetch(base + '/api/story/upload', {
+      method: 'POST', headers: { cookie: unregisteredCookie, 'content-type': 'image/jpeg' },
+      body: Buffer.from([0xff,0xd8,0xff])
+    });
+    assert.equal(denied.status, 403);
+
+    const contribution = await contribute(base, '00000000000000000000000000000091');
+    assert.equal(contribution.status, 201);
+    const cookie = sessionCookies.get(base + '00000000000000000000000000000091');
+    const invalid = await fetch(base + '/api/story/upload', {
+      method: 'POST', headers: { cookie, 'content-type': 'image/jpeg' },
+      body: Buffer.from('not a photo')
+    });
+    assert.equal(invalid.status, 400);
+
+    const uploaded = await fetch(base + '/api/story/upload', {
+      method: 'POST', headers: { cookie, 'content-type': 'image/jpeg' },
+      body: Buffer.from([0xff,0xd8,0xff,0x00])
+    });
+    assert.equal(uploaded.status, 201);
+    assert.equal(store.getStories ? (await store.getStories()).length : 0, 1);
+  }, store, async () => 'story/test.jpg');
+});
 
 test('VK photo downloads accept only HTTPS URLs on VK image hosts', () => {
   assert.equal(isAllowedVkPhotoUrl('https://sun9-12.userapi.com/photo.jpg'), true);
