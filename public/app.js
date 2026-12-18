@@ -233,7 +233,7 @@ async function checkContributionStatus(){
   checkingContributionStatus=false;
   participateButton.disabled=contributed||heartFull;
   if(contributed){participateButton.textContent='Ты уже участвуешь';hintEl.textContent='Твой вклад уже хранится в сердце';document.querySelectorAll('.swatch').forEach(button=>button.disabled=true);}
-  updateStoryUploadVisibility();
   else if(heartFull){participateButton.textContent='Сердце заполнено';}
+  updateStoryUploadVisibility();
 }
 buildHeart();refresh();checkContributionStatus();setInterval(refresh,15000);
