@@ -6,6 +6,7 @@ function memoryStore() {
   const rows = new Map();
   return {
     async health() {},
+    async hasContributed(key) { return rows.has(key); },
     async count() { return rows.size; },
     async aggregate() {
       const groups = new Map();
