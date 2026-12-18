@@ -58,7 +58,7 @@ test('aggregates colors independently per visual cell', async () => withServer(a
   await contribute(base, '00000000000000000000000000000003', secondCell, '#0000ff');
   const data = await (await fetch(base + '/api/heart')).json();
   assert.equal(data.cells.length, 3);
-  assert.equal(data.cells.filter(x => x.cellIndex === 7).reduce((n, x) => n + x.count, 0), 2);
+  assert.equal(data.cells.filter(x => x.cellIndex === firstCell).reduce((n, x) => n + x.count, 0), 2);
 }));
 
 test('rejects grid positions outside the heart silhouette', async () => withServer(async base => {
