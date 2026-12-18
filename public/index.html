@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#08080b"><meta name="description" content="Одно сердце. Тысячи цветов. Один общий свет.">
-  <title>Зажги свой пиксель</title><link rel="stylesheet" href="/style.css?v=64x41-pixel-heart-20261218e">
+  <title>Зажги свой пиксель</title><link rel="stylesheet" href="/style.css?v=64x41-pixel-heart-20261218f">
 </head>
 <body>
   <main class="page">
@@ -29,11 +29,21 @@
       <div class="stats"><div><strong id="count">—</strong><span>УЖЕ ЗАЖГЛИ</span></div><div class="status" id="status">Подключаемся…</div></div>
       <div class="capacity" id="capacity">Свободные пиксели: —</div>
       <button class="invite" id="invite" type="button">Позвать друзей <span aria-hidden="true">↗</span></button>
-      <section class="story" aria-live="polite"><div class="recent-title">ОБЩАЯ ФОТОИСТОРИЯ</div><div id="story-list" class="story-list"><span class="recent-empty">Первые фотографии появятся здесь</span></div></section>
+      <section class="story" aria-live="polite">
+        <div class="recent-title">ОБЩАЯ ФОТОИСТОРИЯ</div>
+        <div id="story-list" class="story-list"><span class="recent-empty">Первые фотографии появятся здесь</span></div>
+        <p id="story-upload-hint" class="story-upload-hint">После участия ты сможешь добавить фотографию в общую историю.</p>
+        <div id="story-upload" class="story-upload" hidden>
+          <label for="story-photo">Добавить фотографию</label>
+          <input id="story-photo" type="file" accept="image/jpeg,image/png,image/webp">
+          <button id="story-upload-button" type="button">Отправить фото</button>
+          <p id="story-upload-status" role="status" aria-live="polite"></p>
+        </div>
+      </section>
       <section class="recent" aria-live="polite"><div class="recent-title">ПОСЛЕДНИЕ УЧАСТНИКИ</div><div id="recent-list" class="recent-list"><span class="recent-empty">Первые цвета скоро появятся здесь</span></div></section>
     </section>
     <footer>ТВОЙ ЦВЕТ ОСТАНЕТСЯ В ОБЩЕМ СЕРДЦЕ</footer>
   </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="/app.js?v=1368-pixel-heart-20261218h" defer></script>
+  <script src="/app.js?v=1368-pixel-heart-20261218i" defer></script>
 </body></html>
