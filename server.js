@@ -440,14 +440,14 @@ async function telegramCall(token, method, payload) {
 function telegramColorKeyboard() {
   const colors = [
     ['Рубин','#ff3b70'],['Янтарь','#ff8a3d'],['Золото','#ffd447'],
-    ['Изумруд','#53d6a5'],['Лазурь','#42bfff'],['Аметист','#8d73ff'],['Жемчуг','#f3f0e8']
+    ['Изумруд','#53d6a5'],['Лазурь','#42bfff'],['Аметист','#8d73ff'],['Алмаз','#b9e8ff'],['Жемчуг','#f3f0e8']
   ];
   return { inline_keyboard: colors.map(([label,color]) => [{ text: label, callback_data: 'color:' + color }]) };
 }
 function vkColorKeyboard() {
   const colors = [
     ['Рубин','#ff3b70','negative'],['Янтарь','#ff8a3d','positive'],['Золото','#ffd447','secondary'],
-    ['Изумруд','#53d6a5','positive'],['Лазурь','#42bfff','primary'],['Аметист','#8d73ff','secondary'],['Жемчуг','#f3f0e8','secondary']
+    ['Изумруд','#53d6a5','positive'],['Лазурь','#42bfff','primary'],['Аметист','#8d73ff','secondary'],['Алмаз','#b9e8ff','primary'],['Жемчуг','#f3f0e8','secondary']
   ];
   return JSON.stringify({ one_time: true, buttons: colors.map(([label,color,tone]) => [{ action: { type: 'text', label, payload: JSON.stringify({ color }) }, color: tone }]) });
 }
