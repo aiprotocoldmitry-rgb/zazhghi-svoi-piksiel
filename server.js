@@ -89,11 +89,11 @@ async function readImageRequest(req) {
   return Buffer.concat(chunks, total);
 }
 
-const HEART_CAPACITY = 1368;
-const HEART_MAX_CELL_INDEX = HEART_CAPACITY;
+const HEART_CAPACITY = 100;
+const HEART_MAX_CELL_INDEX = HEART_CAPACITY - 1;
 function insideHeart(x, y) {
-  const nx = (x - 320) / 210;
-  const ny = (205 - y) / 185;
+  const nx = (x - 320) / 175;
+  const ny = (204 - y) / 147;
   return Math.pow(nx * nx + ny * ny - 1, 3) - nx * nx * ny * ny * ny <= 0;
 }
 
@@ -150,6 +150,11 @@ export async function createStore(pool) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS idx_referral_tokens_referrer ON referral_tokens(referrer_key);
+    CREATE TABLE IF NOT EXISTS identity_aliases (alias_key TEXT PRIMARY KEY, identity_key TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+    CREATE INDEX IF NOT EXISTS idx_identity_aliases_identity ON identity_aliases(identity_key);
+    CREATE TABLE IF NOT EXISTS link_codes (code_hash TEXT PRIMARY KEY, identity_key TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+    CREATE INDEX IF NOT EXISTS idx_link_codes_expires ON link_codes(expires_at);
+    CREATE TABLE IF NOT EXISTS pending_referrals (identity_key TEXT PRIMARY KEY, token_hash TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
     CREATE TABLE IF NOT EXISTS photo_stories (id BIGSERIAL PRIMARY KEY, platform TEXT NOT NULL, external_user_id TEXT, object_key TEXT NOT NULL UNIQUE, content_type TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
     CREATE INDEX IF NOT EXISTS idx_photo_stories_created ON photo_stories(created_at DESC);
   `);
@@ -158,13 +163,14 @@ export async function createStore(pool) {
     DECLARE
       current_count INTEGER;
     BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v4') THEN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v5') THEN
         SELECT COUNT(*) INTO current_count FROM contributions;
-        IF current_count > 1368 THEN
+        IF current_count > 100 THEN
           RAISE EXCEPTION 'Cannot fit % existing contributions into a 1,368-pixel heart without deleting records.', current_count;
         END IF;
 
         ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_range_v3;
+        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_range_v4;
         ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_check;
         ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_range_v2;
 
@@ -181,22 +187,101 @@ export async function createStore(pool) {
         WHERE contribution.id = ranked.id;
 
         ALTER TABLE contributions
-          ADD CONSTRAINT contributions_cell_index_range_v4
-          CHECK (cell_index >= 0 AND cell_index < 1368);
+          ADD CONSTRAINT contributions_cell_index_range_v5
+          CHECK (cell_index >= 0 AND cell_index < 100);
       END IF;
     END; $migration$;
   `);
   return {
     async health() { await pool.query('SELECT 1'); },
     async count() { const r = await pool.query('SELECT COUNT(*)::bigint AS n FROM contributions'); return Number(r.rows[0].n); },
-    async hasContributed(identityKey) { const r = await pool.query('SELECT 1 FROM contributions WHERE identity_key = $1 LIMIT 1', [identityKey]); return r.rowCount > 0; },
+    async resolveIdentity(identityKey) {
+      const r = await pool.query('SELECT identity_key FROM identity_aliases WHERE alias_key = $1', [identityKey]);
+      return r.rows[0]?.identity_key || identityKey;
+    },
+    async hasContributed(identityKey) {
+      const canonical = await this.resolveIdentity(identityKey);
+      const r = await pool.query('SELECT 1 FROM contributions WHERE identity_key = $1 LIMIT 1', [canonical]);
+      return r.rowCount > 0;
+    },
+    async createLinkCode(identityKey) {
+      const canonical = await this.resolveIdentity(identityKey);
+      const code = randomBytes(5).toString('hex').toUpperCase();
+      const codeHash = createHash('sha256').update(code).digest('hex');
+      await pool.query("INSERT INTO link_codes(code_hash, identity_key, expires_at) VALUES ($1,$2,NOW() + INTERVAL '10 minutes')", [codeHash, canonical]);
+      return code;
+    },
+    async linkExternalAccount(code, platform, externalUserId) {
+      if (!['web','telegram','vk'].includes(platform) || !String(externalUserId || '').trim()) throw new Error('Invalid account link.');
+      const codeHash = createHash('sha256').update(String(code || '').trim().toUpperCase()).digest('hex');
+      const externalAlias = platform + ':' + String(externalUserId);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const codeRow = await client.query('SELECT identity_key FROM link_codes WHERE code_hash = $1 AND used_at IS NULL AND expires_at > NOW() FOR UPDATE', [codeHash]);
+        if (!codeRow.rowCount) {
+          const error = new Error('Код недействителен или срок его действия истёк.');
+          error.code = 'INVALID_LINK_CODE';
+          throw error;
+        }
+        const ownerRaw = codeRow.rows[0].identity_key;
+        const aliases = await client.query('SELECT alias_key, identity_key FROM identity_aliases WHERE alias_key = ANY($1::text[])', [[ownerRaw, externalAlias]]);
+        const mapped = new Map(aliases.rows.map(row => [row.alias_key, row.identity_key]));
+        const owner = mapped.get(ownerRaw) || ownerRaw;
+        const external = mapped.get(externalAlias) || externalAlias;
+        if (owner !== external) {
+          const [ownerContribution, externalContribution] = await Promise.all([
+            client.query('SELECT id FROM contributions WHERE identity_key = $1 LIMIT 1', [owner]),
+            client.query('SELECT id FROM contributions WHERE identity_key = $1 LIMIT 1', [external])
+          ]);
+          if (ownerContribution.rowCount && externalContribution.rowCount) {
+            const error = new Error('Оба аккаунта уже зажгли отдельные пиксели. Объединить их без потери вклада нельзя.');
+            error.code = 'BOTH_ACCOUNTS_CONTRIBUTED';
+            throw error;
+          }
+          const canonical = ownerContribution.rowCount ? owner : externalContribution.rowCount ? external : owner;
+          const oldKeys = [...new Set([ownerRaw, owner, externalAlias, external])].filter(key => key !== canonical);
+          await client.query('UPDATE contributions SET identity_key = $1 WHERE identity_key = ANY($2::text[])', [canonical, oldKeys]);
+          await client.query('UPDATE referral_tokens SET referrer_key = $1 WHERE referrer_key = ANY($2::text[])', [canonical, oldKeys]);
+          await client.query('UPDATE referrals SET referrer_key = $1 WHERE referrer_key = ANY($2::text[])', [canonical, oldKeys]);
+          await client.query('UPDATE referrals SET invited_key = $1 WHERE invited_key = ANY($2::text[])', [canonical, oldKeys]);
+          await client.query('UPDATE pending_referrals SET identity_key = $1 WHERE identity_key = ANY($2::text[])', [canonical, oldKeys]);
+          await client.query('UPDATE link_codes SET identity_key = $1 WHERE identity_key = ANY($2::text[])', [canonical, oldKeys]);
+          await client.query('UPDATE identity_aliases SET identity_key = $1 WHERE identity_key = ANY($2::text[]) OR alias_key = ANY($2::text[])', [canonical, oldKeys]);
+          await client.query('INSERT INTO identity_aliases(alias_key, identity_key) VALUES ($1,$2),($3,$2) ON CONFLICT(alias_key) DO UPDATE SET identity_key = EXCLUDED.identity_key', [ownerRaw, canonical, externalAlias, canonical]);
+        }
+        await client.query('UPDATE link_codes SET used_at = NOW() WHERE code_hash = $1', [codeHash]);
+        await client.query('COMMIT');
+        return { linked: true };
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+    async setPendingReferral(identityKey, tokenHash) {
+      const canonical = await this.resolveIdentity(identityKey);
+      await pool.query('INSERT INTO pending_referrals(identity_key, token_hash) VALUES ($1,$2) ON CONFLICT(identity_key) DO UPDATE SET token_hash = EXCLUDED.token_hash, created_at = NOW()', [canonical, tokenHash]);
+    },
+    async getPendingReferral(identityKey) {
+      const canonical = await this.resolveIdentity(identityKey);
+      const r = await pool.query('SELECT token_hash AS "tokenHash" FROM pending_referrals WHERE identity_key = $1', [canonical]);
+      return r.rows[0]?.tokenHash || null;
+    },
+    async clearPendingReferral(identityKey) {
+      const canonical = await this.resolveIdentity(identityKey);
+      await pool.query('DELETE FROM pending_referrals WHERE identity_key = $1', [canonical]);
+    },
     async createReferralToken(identityKey) {
+      identityKey = await this.resolveIdentity(identityKey);
       const token = randomBytes(32).toString('base64url');
       const tokenHash = createHash('sha256').update(token).digest('hex');
       await pool.query('INSERT INTO referral_tokens(token_hash, referrer_key) VALUES ($1,$2)', [tokenHash, identityKey]);
       return token;
     },
     async referralCount(referrerKey) {
+      referrerKey = await this.resolveIdentity(referrerKey);
       const r = await pool.query(
         'SELECT COUNT(*)::int AS n FROM referrals referral JOIN contributions referrer ON referrer.identity_key = referral.referrer_key WHERE referral.referrer_key = $1',
         [referrerKey]
@@ -211,6 +296,7 @@ export async function createStore(pool) {
       return r.rows;
     },
     async add(identityKey, color, platform = 'web', externalUserId = null, referrerTokenHash = null) {
+      identityKey = await this.resolveIdentity(identityKey);
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
