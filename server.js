@@ -311,7 +311,7 @@ async function body(req) {
   return JSON.parse(raw || '{}');
 }
 
-export function createAppServer({ store, port = Number(process.env.PORT || 3000) } = {}) {
+export function createAppServer({ store, port = Number(process.env.PORT || 3000), photoStorage = savePhoto } = {}) {
   if (!store) throw new Error('PostgreSQL store is required.');
   const server = createServer(async (req, res) => {
     try {
@@ -348,7 +348,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
           if (error?.code === 'INVALID_PHOTO') return send(res, 400, { error: error.message });
           throw error;
         }
-        const objectKey = await savePhoto(photo, contentType);
+        const objectKey = await photoStorage(photo, contentType);
         await store.addStory('web', sessionId, objectKey, contentType);
         return send(res, 201, { ok: true });
       }
