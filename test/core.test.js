@@ -280,7 +280,7 @@ test('the visible 20 by 13 heart geometry contains exactly 100 complete cells', 
   assert.match(source, /HEART_CAPACITY\s*=\s*100/);
   const insideHeart = (x, y) => {
     const nx = (x - 320) / 175;
-    const ny = (204 - y) / 147;
+    const ny = (235 - y) / 147;
     return Math.pow(nx * nx + ny * ny - 1, 3) - nx * nx * ny * ny * ny <= 0;
   };
   const cells = [];
@@ -290,7 +290,7 @@ test('the visible 20 by 13 heart geometry contains exactly 100 complete cells', 
     }
   }
   assert.equal(cells.length, CAPACITY);
-  assert.equal(Math.min(...cells.map(cell => cell.row)), 0);
-  assert.equal(Math.max(...cells.map(cell => cell.row)), 10);
+  assert.equal(Math.min(...cells.map(cell => cell.row)), 1);
+  assert.equal(Math.max(...cells.map(cell => cell.row)), 11);
   assert.match(source, /viewBox','0 0 640 416/);
 });
