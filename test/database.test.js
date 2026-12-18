@@ -52,12 +52,24 @@ test('Postgres migrates old heart records to the 100-pixel capacity', { skip: !p
     await store.linkExternalAccount(secondLinkCode, 'vk', 'vk-user-1');
     assert.deepEqual((await store.linkedPlatforms('web:inviter')).sort(), ['telegram','vk']);
 
+    const duplicateWebCell = await store.add('web:duplicate-a', '#ff3b70', 'web', 'duplicate-a');
+    const duplicateTelegramCell = await store.add('telegram:duplicate-b', '#42bfff', 'telegram', 'duplicate-b');
+    const beforeMerge = await store.count();
+    const mergeCode = await store.createLinkCode('web:duplicate-a');
+    await store.linkExternalAccount(mergeCode, 'telegram', 'duplicate-b');
+    assert.equal(await store.count(), beforeMerge - 1);
+    assert.equal(await store.hasContributed('web:duplicate-a'), true);
+    assert.equal(await store.hasContributed('telegram:duplicate-b'), true);
+    const mergedCells = await store.aggregate();
+    assert.ok(mergedCells.some(cell => cell.cellIndex === duplicateWebCell));
+    assert.ok(!mergedCells.some(cell => cell.cellIndex === duplicateTelegramCell));
+
     const allocated = await Promise.all(
-      Array.from({ length: 36 }, (_, index) =>
+      Array.from({ length: 35 }, (_, index) =>
         store.add('test:visitor:' + index, '#53d6a5')
       )
     );
-    const allCells = [...Array.from({ length: 60 }, (_, index) => index), ...referralCells, ...allocated];
+    const allCells = [...Array.from({ length: 60 }, (_, index) => index), ...referralCells, duplicateWebCell, ...allocated];
     assert.equal(new Set(allCells).size, 100);
     assert.equal(await store.count(), 100);
 
