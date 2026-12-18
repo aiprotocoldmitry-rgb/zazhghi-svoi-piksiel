@@ -646,7 +646,8 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
           const identity = 'telegram:' + externalId;
           const data = String(query.data || '');
           if (data === 'participate') {
-            await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Выбери цвет. Он сразу зажжёт один свободный пиксель:', reply_markup: telegramColorKeyboard() });
+            if (await store.hasContributed(identity)) await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Твой пиксель уже горит. Второй раз участвовать нельзя ❤️' });
+            else await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Выбери цвет. Он сразу зажжёт один свободный пиксель:', reply_markup: telegramColorKeyboard() });
           } else if (data === 'link') {
             const code = await store.createLinkCode(identity);
             await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Код для связи с сайтом: ' + code + '\nОткрой сайт «Зажги свой пиксель», введи этот код в разделе «Связать аккаунты». Код действует десять минут.' });
@@ -655,7 +656,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
             await telegramCall(token, 'answerCallbackQuery', { callback_query_id: query.id, text: result.ok ? 'Пиксель зажжён!' : result.message, show_alert: !result.ok });
             if (result.ok) await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Твой цвет теперь в общем сердце ❤️\nУже зажгли: ' + result.participants + ' из 100.\nПосле встречи отправь фото гуашевого сердечка в этот чат.' });
           }
-          await telegramCall(token, 'answerCallbackQuery', { callback_query_id: query.id }).catch(() => {});
+          if (!data.startsWith('color:')) await telegramCall(token, 'answerCallbackQuery', { callback_query_id: query.id }).catch(() => {});
           return send(res, 200, { ok: true });
         }
         const message = update.message || update.channel_post;
