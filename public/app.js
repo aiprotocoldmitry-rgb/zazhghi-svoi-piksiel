@@ -29,6 +29,7 @@ let checkingContributionStatus = true;
 let participationStarted = false;
 let submittingContribution = false;
 let heartFull = false;
+let identityLinked = false;
 
 let sessionReferralToken = '';
 let sessionReady = false;
@@ -276,13 +277,15 @@ updateStoryUploadVisibility();
 async function checkContributionStatus(){
   try{
     await ensureSession();
-    const response=await fetch('/api/contribution-status');
+    const [response,linkResponse]=await Promise.all([fetch('/api/contribution-status'),fetch('/api/link-status')]);
     if(response.ok){const result=await response.json();contributed=Boolean(result.contributed);if(contributed)localStorage.setItem('pixel-heart-contributed','1');}
+    if(linkResponse.ok){const link=await linkResponse.json();identityLinked=Boolean(link.linked);if(linkStatus&&identityLinked)linkStatus.textContent='Связано: '+(link.platforms||[]).map(p=>p==='telegram'?'Telegram':'VK').join(' и ')+'. Один аккаунт — один пиксель.';}
   }catch{}
   checkingContributionStatus=false;
-  participateButton.disabled=contributed||heartFull;
+  participateButton.disabled=contributed||heartFull||!identityLinked;
   if(contributed){participateButton.textContent='Ты уже участвуешь';hintEl.textContent='Твой вклад уже хранится в сердце';document.querySelectorAll('.swatch').forEach(button=>button.disabled=true);}
   else if(heartFull){participateButton.textContent='Сердце заполнено';}
+  else if(!identityLinked){participateButton.textContent='Сначала свяжи аккаунт';hintEl.textContent='Свяжи сайт с Telegram или VK ниже, чтобы участие было единым и повторный пиксель был невозможен.';}
   updateStoryUploadVisibility();
 }
-buildHeart();refresh();checkContributionStatus();refreshIntegrationStatus();setInterval(refresh,15000);
+buildHeart();refresh();checkContributionStatus();refreshIntegrationStatus();setInterval(refresh,15000);setInterval(checkContributionStatus,15000);
