@@ -704,49 +704,6 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
         }
         return send(res, 200, 'ok', 'text/plain; charset=utf-8');
       }
-
-        const token = process.env.TELEGRAM_BOT_TOKEN, secret = process.env.TELEGRAM_WEBHOOK_SECRET;
-        if (!token || !secret) return send(res, 503, { error: 'Telegram integration is not configured.' });
-        if (req.headers['x-telegram-bot-api-secret-token'] !== secret) return send(res, 403, { error: 'Forbidden' });
-        const update = await body(req), message = update.message || update.channel_post, photos = message?.photo;
-        if (photos?.length) {
-          const photo = photos[photos.length - 1];
-          const fileResponse = await fetch('https://api.telegram.org/bot' + token + '/getFile?file_id=' + encodeURIComponent(photo.file_id));
-          if (!fileResponse.ok) throw new Error('Telegram file lookup failed.');
-          const fileData = await fileResponse.json();
-          const download = await fetch('https://api.telegram.org/file/bot' + token + '/' + fileData.result.file_path);
-          if (!download.ok) throw new Error('Telegram photo download failed.');
-          const contentType = (download.headers.get('content-type') || 'image/jpeg').split(';')[0].toLowerCase();
-          const objectKey = await savePhoto(await readImageResponse(download), contentType);
-          await store.addStory('telegram', String(message.from?.id || ''), objectKey, contentType);
-          await fetch('https://api.telegram.org/bot' + token + '/sendMessage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: message.chat.id, text: 'Фото добавлено в общую цифровую историю ❤️' }) });
-        }
-        return send(res, 200, { ok: true });
-      }
-      if (req.method === 'POST' && url.pathname === '/api/vk/callback') {
-        const input = await body(req);
-        if (input.type === 'confirmation') {
-          if (!process.env.VK_CONFIRMATION_CODE) return send(res, 503, 'VK integration is not configured.', 'text/plain; charset=utf-8');
-          return send(res, 200, process.env.VK_CONFIRMATION_CODE, 'text/plain; charset=utf-8');
-        }
-        if (!process.env.VK_GROUP_TOKEN || !process.env.VK_CALLBACK_SECRET) return send(res, 503, 'VK integration is not configured.', 'text/plain; charset=utf-8');
-        if (input.secret !== process.env.VK_CALLBACK_SECRET) return send(res, 403, 'Forbidden', 'text/plain; charset=utf-8');
-        if (input.type === 'message_new') {
-          const message = input.object?.message || input.object;
-          const attachment = message?.attachments?.find(item => item.type === 'photo');
-          const sizes = attachment?.photo?.sizes || [];
-          const best = sizes.sort((a,b) => (b.width*b.height)-(a.width*a.height))[0];
-          if (best?.url) {
-            if (!isAllowedVkPhotoUrl(best.url)) return send(res, 400, 'Invalid VK photo URL.', 'text/plain; charset=utf-8');
-            const download = await fetch(best.url, { redirect: 'error' });
-            if (!download.ok) throw new Error('VK photo download failed.');
-            const contentType = (download.headers.get('content-type') || 'image/jpeg').split(';')[0].toLowerCase();
-            const objectKey = await savePhoto(await readImageResponse(download), contentType);
-            await store.addStory('vk', String(message.from_id || message.peer_id || ''), objectKey, contentType);
-          }
-        }
-        return send(res, 200, 'ok', 'text/plain; charset=utf-8');
-      }
       if (req.method === 'GET' && url.pathname === '/api/heart') {
         const [participants, cells] = await Promise.all([store.count(), store.aggregate()]);
         return send(res, 200, { participants, cells, capacity: HEART_CAPACITY, remaining: Math.max(0, HEART_CAPACITY - participants) });
