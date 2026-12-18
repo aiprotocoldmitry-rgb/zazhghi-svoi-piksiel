@@ -36,6 +36,15 @@ function buildHeart(){
     frag.append(rect);
   }
   svg.append(frag);
+  if(centers.length){
+    const left=Math.min(...centers.map(p=>p.x-4.5));
+    const right=Math.max(...centers.map(p=>p.x+4.5));
+    const top=Math.min(...centers.map(p=>p.y-4.5));
+    const bottom=Math.max(...centers.map(p=>p.y+4.5));
+    const pad=18;
+    svg.setAttribute('viewBox',`${left-pad} ${top-pad} ${right-left+pad*2} ${bottom-top+pad*2}`);
+    svg.setAttribute('preserveAspectRatio','xMidYMid meet');
+  }
 }
 function toast(message){toastEl.textContent=message;toastEl.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>toastEl.classList.remove('show'),3000)}
 function blend(hexes){
