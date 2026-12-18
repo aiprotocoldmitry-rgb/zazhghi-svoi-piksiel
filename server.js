@@ -166,7 +166,7 @@ export async function createStore(pool) {
       IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v5') THEN
         SELECT COUNT(*) INTO current_count FROM contributions;
         IF current_count > 100 THEN
-          RAISE EXCEPTION 'Cannot fit % existing contributions into a 1,368-pixel heart without deleting records.', current_count;
+          RAISE EXCEPTION 'Cannot fit % existing contributions into a 100-pixel heart without deleting records.', current_count;
         END IF;
 
         ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_range_v3;
@@ -396,11 +396,92 @@ async function body(req) {
   return JSON.parse(raw || '{}');
 }
 
+
+async function telegramCall(token, method, payload) {
+  const response = await fetch('https://api.telegram.org/bot' + token + '/' + method, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload)
+  });
+  const result = await response.json();
+  if (!response.ok || !result.ok) throw new Error('Telegram API request failed: ' + method);
+  return result.result;
+}
+function telegramColorKeyboard() {
+  const colors = [
+    ['Рубин','#ff3b70'],['Янтарь','#ff8a3d'],['Золото','#ffd447'],
+    ['Изумруд','#53d6a5'],['Лазурь','#42bfff'],['Аметист','#8d73ff'],['Жемчуг','#f3f0e8']
+  ];
+  return { inline_keyboard: colors.map(([label,color]) => [{ text: label, callback_data: 'color:' + color }]) };
+}
+function vkColorKeyboard() {
+  const colors = [
+    ['Рубин','#ff3b70','negative'],['Янтарь','#ff8a3d','positive'],['Золото','#ffd447','secondary'],
+    ['Изумруд','#53d6a5','positive'],['Лазурь','#42bfff','primary'],['Аметист','#8d73ff','secondary'],['Жемчуг','#f3f0e8','secondary']
+  ];
+  return JSON.stringify({ one_time: true, buttons: colors.map(([label,color,tone]) => [{ action: { type: 'text', label, payload: JSON.stringify({ color }) }, color: tone }]) });
+}
+async function vkSendMessage(peerId, message, keyboard) {
+  const token = process.env.VK_GROUP_TOKEN;
+  if (!token) throw new Error('VK bot is not configured.');
+  const params = new URLSearchParams({
+    access_token: token, v: '5.199', peer_id: String(peerId),
+    random_id: String(randomBytes(4).readUInt32BE(0)), message
+  });
+  if (keyboard) params.set('keyboard', keyboard);
+  const response = await fetch('https://api.vk.com/method/messages.send', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: params
+  });
+  const result = await response.json();
+  if (!response.ok || result.error) throw new Error('VK messages.send failed.');
+  return result.response;
+}
+function referralHashFromToken(token) {
+  return /^[A-Za-z0-9_-]{40,100}$/.test(String(token || ''))
+    ? createHash('sha256').update(String(token)).digest('hex') : null;
+}
+async function botContribute(store, platform, externalId, color) {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return { ok: false, message: 'Выбери цвет из палитры.' };
+  const identity = platform + ':' + externalId;
+  if (await store.hasContributed(identity)) return { ok: false, message: 'Ты уже зажёг свой пиксель. Повторное участие невозможно ❤️' };
+  try {
+    const cellIndex = await store.add(identity, color.toLowerCase(), platform, String(externalId), await store.getPendingReferral?.(identity));
+    await store.clearPendingReferral?.(identity);
+    return { ok: true, cellIndex, participants: await store.count() };
+  } catch (error) {
+    if (error?.code === '23505') return { ok: false, message: 'Ты уже участвуешь в общем сердце ❤️' };
+    if (error?.code === 'CAPACITY_REACHED') return { ok: false, message: 'Все 100 пикселей уже зажжены. Спасибо каждому участнику!' };
+    throw error;
+  }
+}
+
 export function createAppServer({ store, port = Number(process.env.PORT || 3000), photoStorage = savePhoto } = {}) {
   if (!store) throw new Error('PostgreSQL store is required.');
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
+
+      if (req.method === 'GET' && url.pathname === '/api/integrations') {
+        return send(res, 200, {
+          telegram: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_WEBHOOK_SECRET),
+          vk: Boolean(process.env.VK_GROUP_TOKEN && process.env.VK_CALLBACK_SECRET && process.env.VK_CONFIRMATION_CODE)
+        });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/link-code') {
+        const sessionId = await ensureWebSession(req, res, store);
+        if (!store.createLinkCode) return send(res, 503, { error: 'Связывание аккаунтов пока недоступно.' });
+        return send(res, 201, { code: await store.createLinkCode('web:' + sessionId), expiresIn: 600 });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/link-account') {
+        const sessionId = await ensureWebSession(req, res, store);
+        const input = await body(req);
+        if (!store.linkExternalAccount) return send(res, 503, { error: 'Связывание аккаунтов пока недоступно.' });
+        try {
+          await store.linkExternalAccount(input.code, 'web', sessionId);
+          return send(res, 200, { ok: true });
+        } catch (error) {
+          if (error?.code === 'INVALID_LINK_CODE' || error?.code === 'BOTH_ACCOUNTS_CONTRIBUTED') return send(res, 409, { error: error.message });
+          throw error;
+        }
+      }
       if (req.method === 'GET' && url.pathname === '/api/session') {
         await ensureWebSession(req, res, store);
         return send(res, 200, { ok: true });
@@ -449,7 +530,160 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
         })));
         return send(res, 200, { stories: items });
       }
+
       if (req.method === 'POST' && url.pathname === '/api/telegram/webhook') {
+        const token = process.env.TELEGRAM_BOT_TOKEN, secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+        if (!token || !secret) return send(res, 503, { error: 'Telegram integration is not configured.' });
+        if (req.headers['x-telegram-bot-api-secret-token'] !== secret) return send(res, 403, { error: 'Forbidden' });
+        const update = await body(req);
+        if (update.callback_query) {
+          const query = update.callback_query, externalId = String(query.from?.id || ''), chatId = query.message?.chat?.id;
+          if (!externalId || !chatId) return send(res, 200, { ok: true });
+          const identity = 'telegram:' + externalId;
+          const data = String(query.data || '');
+          if (data === 'participate') {
+            await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Выбери цвет. Он сразу зажжёт один свободный пиксель:', reply_markup: telegramColorKeyboard() });
+          } else if (data === 'link') {
+            const code = await store.createLinkCode(identity);
+            await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Код для связи с сайтом: ' + code + '\\nОткрой сайт «Зажги свой пиксель», введи этот код в разделе «Связать аккаунты». Код действует десять минут.' });
+          } else if (data.startsWith('color:')) {
+            const result = await botContribute(store, 'telegram', externalId, data.slice(6));
+            await telegramCall(token, 'answerCallbackQuery', { callback_query_id: query.id, text: result.ok ? 'Пиксель зажжён!' : result.message, show_alert: !result.ok });
+            if (result.ok) await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Твой цвет теперь в общем сердце ❤️\\nУже зажгли: ' + result.participants + ' из 100.' });
+          }
+          await telegramCall(token, 'answerCallbackQuery', { callback_query_id: query.id }).catch(() => {});
+          return send(res, 200, { ok: true });
+        }
+        const message = update.message || update.channel_post;
+        if (!message) return send(res, 200, { ok: true });
+        const externalId = String(message.from?.id || ''), chatId = message.chat?.id;
+        if (!externalId || !chatId) return send(res, 200, { ok: true });
+        const identity = 'telegram:' + externalId;
+        if (message.photo?.length) {
+          if (!await store.hasContributed(identity)) {
+            await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Сначала зажги свой пиксель через кнопку «Участвовать». После этого сможешь добавить фотографию в общую историю.' });
+            return send(res, 200, { ok: true });
+          }
+          const photo = message.photo[message.photo.length - 1];
+          const fileResponse = await fetch('https://api.telegram.org/bot' + token + '/getFile?file_id=' + encodeURIComponent(photo.file_id));
+          if (!fileResponse.ok) throw new Error('Telegram file lookup failed.');
+          const fileData = await fileResponse.json();
+          if (!fileData.ok || !fileData.result?.file_path) throw new Error('Telegram file lookup failed.');
+          const download = await fetch('https://api.telegram.org/file/bot' + token + '/' + fileData.result.file_path);
+          if (!download.ok) throw new Error('Telegram photo download failed.');
+          const contentType = (download.headers.get('content-type') || 'image/jpeg').split(';')[0].toLowerCase();
+          const objectKey = await savePhoto(await readImageResponse(download), contentType);
+          await store.addStory('telegram', externalId, objectKey, contentType);
+          await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Фото добавлено в общую цифровую историю ❤️' });
+          return send(res, 200, { ok: true });
+        }
+        const textValue = String(message.text || '').trim();
+        const [command, argument] = textValue.split(/\\s+/, 2);
+        if (command === '/link' && argument) {
+          try {
+            await store.linkExternalAccount(argument, 'telegram', externalId);
+            await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Аккаунты связаны. Теперь сайт и Telegram используют один вклад ❤️' });
+          } catch (error) {
+            await telegramCall(token, 'sendMessage', { chat_id: chatId, text: error.message || 'Не удалось связать аккаунты.' });
+          }
+        } else if (command === '/link') {
+          const code = await store.createLinkCode(identity);
+          await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Код для связи с сайтом: ' + code + '\\nВведи его на сайте в разделе «Связать аккаунты». Код действует десять минут.' });
+        } else if (command === '/invite') {
+          const referralToken = await store.createReferralToken(identity);
+          await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Пригласи друга зажечь свой цвет: https://pixel-heart-web-production.up.railway.app/?ref=' + referralToken });
+        } else if (command === '/participate' || command === '/start' || /^участвовать$/i.test(textValue)) {
+          if (argument && command === '/start') {
+            const hash = referralHashFromToken(argument);
+            if (hash) await store.setPendingReferral(identity, hash);
+          }
+          if (await store.hasContributed(identity)) {
+            await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Твой пиксель уже горит. Второй раз участвовать нельзя ❤️' });
+          } else {
+            await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Одно сердце — много людей. Нажми «Участвовать», затем выбери цвет.\\n/link — связать аккаунты\\n/invite — пригласить друга', reply_markup: { inline_keyboard: [[{ text: 'Участвовать', callback_data: 'participate' }, { text: 'Связать аккаунт', callback_data: 'link' }]] } });
+          }
+        } else {
+          await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Команды: /participate — зажечь пиксель, /link — связать аккаунты, /invite — пригласить друга. После участия отправь фото сердца в этот чат.' });
+        }
+        return send(res, 200, { ok: true });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/vk/callback') {
+        const input = await body(req);
+        if (input.type === 'confirmation') {
+          if (!process.env.VK_CONFIRMATION_CODE) return send(res, 503, 'VK integration is not configured.', 'text/plain; charset=utf-8');
+          return send(res, 200, process.env.VK_CONFIRMATION_CODE, 'text/plain; charset=utf-8');
+        }
+        if (!process.env.VK_GROUP_TOKEN || !process.env.VK_CALLBACK_SECRET) return send(res, 503, 'VK integration is not configured.', 'text/plain; charset=utf-8');
+        if (input.secret !== process.env.VK_CALLBACK_SECRET) return send(res, 403, 'Forbidden', 'text/plain; charset=utf-8');
+        if (input.type === 'message_new') {
+          const message = input.object?.message || input.object;
+          const externalId = String(message?.from_id || '');
+          const peerId = message?.peer_id || message?.from_id;
+          if (!externalId || !peerId) return send(res, 200, 'ok', 'text/plain; charset=utf-8');
+          const identity = 'vk:' + externalId;
+          const attachment = message?.attachments?.find(item => item.type === 'photo');
+          if (attachment) {
+            if (!await store.hasContributed(identity)) {
+              await vkSendMessage(peerId, 'Сначала зажги свой пиксель. После участия сможешь отправить фото в общую цифровую историю.');
+              return send(res, 200, 'ok', 'text/plain; charset=utf-8');
+            }
+            const sizes = attachment.photo?.sizes || [];
+            const best = sizes.sort((a,b) => (b.width*b.height)-(a.width*a.height))[0];
+            if (best?.url) {
+              if (!isAllowedVkPhotoUrl(best.url)) return send(res, 400, 'Invalid VK photo URL.', 'text/plain; charset=utf-8');
+              const download = await fetch(best.url, { redirect: 'error' });
+              if (!download.ok) throw new Error('VK photo download failed.');
+              const contentType = (download.headers.get('content-type') || 'image/jpeg').split(';')[0].toLowerCase();
+              const objectKey = await savePhoto(await readImageResponse(download), contentType);
+              await store.addStory('vk', externalId, objectKey, contentType);
+              await vkSendMessage(peerId, 'Фото добавлено в общую цифровую историю ❤️');
+            }
+          } else {
+            const textValue = String(message?.text || '').trim();
+            let payload = message?.payload || null;
+            if (typeof payload === 'string') { try { payload = JSON.parse(payload); } catch { payload = null; } }
+            const [command, argument] = textValue.split(/\\s+/, 2);
+            if (payload?.color) {
+              const result = await botContribute(store, 'vk', externalId, payload.color);
+              await vkSendMessage(peerId, result.ok ? 'Твой цвет теперь в общем сердце ❤️ Уже зажгли: ' + result.participants + ' из 100.' : result.message);
+            } else if (command === '/link' && argument) {
+              try {
+                await store.linkExternalAccount(argument, 'vk', externalId);
+                await vkSendMessage(peerId, 'Аккаунты связаны. Теперь сайт и VK используют один вклад ❤️');
+              } catch (error) { await vkSendMessage(peerId, error.message || 'Не удалось связать аккаунты.'); }
+            } else if (command === '/link') {
+              const code = await store.createLinkCode(identity);
+              await vkSendMessage(peerId, 'Код для связи с сайтом: ' + code + '\\nВведи его на сайте в разделе «Связать аккаунты». Код действует десять минут.');
+            } else if (command === '/invite') {
+              const referralToken = await store.createReferralToken(identity);
+              await vkSendMessage(peerId, 'Пригласи друга зажечь свой цвет: https://pixel-heart-web-production.up.railway.app/?ref=' + referralToken);
+            } else if (command === '/start' || command === '/participate' || /^участвовать$/i.test(textValue)) {
+              if (argument && command === '/start') {
+                const hash = referralHashFromToken(argument);
+                if (hash) await store.setPendingReferral(identity, hash);
+              }
+              if (await store.hasContributed(identity)) {
+                await vkSendMessage(peerId, 'Твой пиксель уже горит. Второй раз участвовать нельзя ❤️');
+              } else {
+                await vkSendMessage(peerId, 'Одно сердце — много людей. Выбери «Участвовать», затем цвет. Команды: /link — связать аккаунты, /invite — пригласить друга.', vkColorKeyboard());
+              }
+            } else {
+              await vkSendMessage(peerId, 'Команды: /participate — зажечь пиксель, /link — связать аккаунты, /invite — пригласить друга. После участия отправь фото сердца в этот чат.');
+            }
+          }
+        } else if (input.type === 'message_event') {
+          const event = input.object || {}, userId = String(event.user_id || '');
+          const payload = event.payload || {};
+          if (userId && payload.color) {
+            const result = await botContribute(store, 'vk', userId, payload.color);
+            await vkSendMessage(event.peer_id || userId, result.ok ? 'Твой цвет теперь в общем сердце ❤️ Уже зажгли: ' + result.participants + ' из 100.' : result.message);
+          }
+          if (userId && payload.action === 'participate') await vkSendMessage(event.peer_id || userId, 'Выбери цвет:', vkColorKeyboard());
+        }
+        return send(res, 200, 'ok', 'text/plain; charset=utf-8');
+      }
+
         const token = process.env.TELEGRAM_BOT_TOKEN, secret = process.env.TELEGRAM_WEBHOOK_SECRET;
         if (!token || !secret) return send(res, 503, { error: 'Telegram integration is not configured.' });
         if (req.headers['x-telegram-bot-api-secret-token'] !== secret) return send(res, 403, { error: 'Forbidden' });
