@@ -44,9 +44,12 @@ test('Postgres migrates old heart records to the 1,368-pixel capacity', { skip: 
       ),
       error => error.code === '23514'
     );
-    const existingIdentity = await pool.query('SELECT identity_key FROM contributions ORDER BY identity_key LIMIT 1');
     await assert.rejects(
-      store.add(existingIdentity.rows[0].identity_key, '#00ff00'),
+      pool.query(`
+        INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color)
+        SELECT identity_key, 'web', 'duplicate', 145, '#00ff00'
+        FROM contributions ORDER BY identity_key LIMIT 1
+      `),
       error => error.code === '23505'
     );
   } finally {
