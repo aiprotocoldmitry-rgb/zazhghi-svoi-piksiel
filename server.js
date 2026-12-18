@@ -297,7 +297,8 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
         const viewerId = String(input.viewerId || '');
         const referrerId = String(input.referrerId || '');
         if (!/^[a-f0-9-]{16,80}$/i.test(viewerId) || !/^[a-f0-9-]{16,80}$/i.test(referrerId)) return send(res, 400, { error: 'Некорректная ссылка приглашения.' });
-        return send(res, 200, { ok: true });
+        const recorded = await store.recordReferral('web:' + referrerId, 'web:' + viewerId);
+        return send(res, 200, { ok: true, recorded });
       }
       if (req.method === 'GET' && url.pathname === '/api/referral-count') {
         const viewerId = String(url.searchParams.get('viewerId') || '');
