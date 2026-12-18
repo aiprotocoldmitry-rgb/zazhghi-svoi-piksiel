@@ -223,7 +223,10 @@ function readCookie(req, name) {
   const cookieHeader = req.headers.cookie || '';
   for (const part of cookieHeader.split(';')) {
     const [key, ...value] = part.trim().split('=');
-    if (key === name) return decodeURIComponent(value.join('='));
+    if (key === name) {
+      try { return decodeURIComponent(value.join('=')); }
+      catch { return ''; }
+    }
   }
   return '';
 }
@@ -242,7 +245,15 @@ async function ensureWebSession(req, res, store, legacyViewerId = '') {
 }
 
 function send(res, status, data, type = 'application/json; charset=utf-8') {
-  res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+  res.writeHead(status, {
+    'content-type': type,
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    'x-frame-options': 'DENY',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+    'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+    'content-security-policy': "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'"
+  });
   res.end(type.startsWith('application/json') ? JSON.stringify(data) : data);
 }
 async function body(req) {
