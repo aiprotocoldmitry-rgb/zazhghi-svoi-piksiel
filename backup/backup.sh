@@ -10,14 +10,45 @@ set -Eeuo pipefail
 
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 file="/tmp/pixel-heart-postgres-${timestamp}.dump"
+restore_file="/tmp/pixel-heart-restore-test.dump"
+restore_dir="/tmp/pixel-heart-restore-pgdata"
 key="postgres/daily/pixel-heart-postgres-${timestamp}.dump"
+restore_port=55432
 
-cleanup() { rm -f "$file"; }
+cleanup() {
+  if [ -d "$restore_dir" ]; then
+    pg_ctl -D "$restore_dir" -m immediate stop >/dev/null 2>&1 || true
+  fi
+  rm -f "$file" "$restore_file"
+  rm -rf "$restore_dir"
+}
 trap cleanup EXIT
+
+# When RESTORE_TEST_KEY is set, validate an existing archived dump by
+# restoring it into a disposable local PostgreSQL cluster in this container.
+if [ -n "${RESTORE_TEST_KEY:-}" ]; then
+  echo "Downloading existing backup for isolated restore test: $RESTORE_TEST_KEY"
+  aws --endpoint-url "$BACKUP_S3_ENDPOINT" --region "$BACKUP_S3_REGION" \
+    s3 cp "s3://$BACKUP_S3_BUCKET/$RESTORE_TEST_KEY" "$restore_file" --only-show-errors
+  test -s "$restore_file"
+  pg_restore --list "$restore_file" >/dev/null
+
+  initdb -D "$restore_dir" --auth-local=trust --auth-host=trust >/dev/null
+  pg_ctl -D "$restore_dir" -o "-p $restore_port -k /tmp -c listen_addresses=''" -w start >/dev/null
+  createdb -h /tmp -p "$restore_port" backup_restore_test
+  pg_restore --exit-on-error --no-owner --no-acl -h /tmp -p "$restore_port" \
+    -d backup_restore_test "$restore_file"
+  table_count="$(psql -h /tmp -p "$restore_port" -d backup_restore_test -Atqc \
+    "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema')")"
+  echo "RESTORE TEST PASSED: archived dump restored into isolated PostgreSQL; user tables: $table_count"
+  pg_ctl -D "$restore_dir" -m fast -w stop >/dev/null
+  rm -rf "$restore_dir"
+fi
 
 echo "Starting PostgreSQL logical backup: $timestamp"
 pg_dump --format=custom --no-owner --no-acl --file="$file" "$DATABASE_URL"
 test -s "$file"
+pg_restore --list "$file" >/dev/null
 
 aws --endpoint-url "$BACKUP_S3_ENDPOINT" --region "$BACKUP_S3_REGION" \
   s3 cp "$file" "s3://$BACKUP_S3_BUCKET/$key" --only-show-errors
