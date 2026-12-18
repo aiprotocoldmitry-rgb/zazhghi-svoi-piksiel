@@ -150,7 +150,10 @@ export async function createStore(pool) {
         const cellIndex = Number(available.rows[0].cellIndex);
         await client.query('INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color) VALUES ($1,$2,$3,$4,$5)', [identityKey, platform, externalUserId, cellIndex, color]);
         if (referrerKey && referrerKey !== identityKey) {
-          await client.query('INSERT INTO referrals(referrer_key, invited_key) VALUES ($1,$2) ON CONFLICT (invited_key) DO NOTHING', [referrerKey, identityKey]);
+          const referrer = await client.query('SELECT 1 FROM contributions WHERE identity_key = $1 LIMIT 1', [referrerKey]);
+          if (referrer.rowCount) {
+            await client.query('INSERT INTO referrals(referrer_key, invited_key) VALUES ($1,$2) ON CONFLICT (invited_key) DO NOTHING', [referrerKey, identityKey]);
+          }
         }
         await client.query('COMMIT');
         return cellIndex;
