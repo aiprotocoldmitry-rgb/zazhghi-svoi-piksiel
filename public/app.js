@@ -182,7 +182,7 @@ participateButton.addEventListener('click',()=>{
 const inviteButton=document.querySelector('#invite');
 inviteButton.addEventListener('click',async()=>{
   let referralToken;
-  try{referralToken=await getSessionReferralToken();catch{toast('Не удалось подготовить ссылку. Попробуй ещё раз.');return;}
+  try{referralToken=await getSessionReferralToken();}catch{toast('Не удалось подготовить ссылку. Попробуй ещё раз.');return;}
   const personalUrl=new URL(location.href);personalUrl.searchParams.set('ref',referralToken);
   const shareData={title:'Зажги свой пиксель',text:'Оставь свой цвет в общем сердце. Вместе мы создаём одно большое сердце.',url:personalUrl.toString()};
   try{
