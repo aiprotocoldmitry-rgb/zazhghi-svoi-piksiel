@@ -8,7 +8,7 @@ const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const HEART_COLS = 64;
 const HEART_ROWS = 41;
 function insideHeart(x, y) {
-  const nx = (x - 320) / 270;
+  const nx = (x - 320) / 210;
   const ny = (205 - y) / 185;
   return Math.pow(nx * nx + ny * ny - 1, 3) - nx * nx * ny * ny * ny <= 0;
 }
