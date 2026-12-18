@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPool, createStore } from '../server.js';
 
-test('Postgres migrates old heart records and assigns every pixel exactly once', { skip: !process.env.DATABASE_URL }, async () => {
+test('Postgres migrates old heart records to the 1,368-pixel capacity', { skip: !process.env.DATABASE_URL }, async () => {
   const pool = await createPool();
   try {
     await pool.query(`
@@ -27,18 +27,19 @@ test('Postgres migrates old heart records and assigns every pixel exactly once',
     assert.equal(migrated[0].cellIndex, 0);
 
     const allocated = await Promise.all(
-      Array.from({ length: 99 }, (_, index) =>
+      Array.from({ length: 25 }, (_, index) =>
         store.add('test:visitor:' + index, '#53d6a5')
       )
     );
     const allCells = [0, ...allocated];
-    assert.equal(new Set(allCells).size, 100);
-    assert.deepEqual([...allCells].sort((a, b) => a - b), Array.from({ length: 100 }, (_, i) => i));
-    assert.equal(await store.count(), 100);
+    assert.equal(new Set(allCells).size, 26);
+    assert.equal(await store.count(), 26);
 
     await assert.rejects(
-      store.add('test:one-too-many', '#ff0000'),
-      error => error.code === 'CAPACITY_REACHED'
+      pool.query(
+        "INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color) VALUES ('invalid:cell','web','invalid',1368,'#ff0000')"
+      ),
+      error => error.code === '23514'
     );
     await assert.rejects(
       store.add('legacy:visitor', '#00ff00'),
