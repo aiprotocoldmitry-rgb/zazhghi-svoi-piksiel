@@ -231,9 +231,13 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
     try {
       const url = new URL(req.url, 'http://localhost');
       if (req.method === 'GET' && url.pathname === '/api/session') {
+        await ensureWebSession(req, res, store);
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/referral-link') {
         const sessionId = await ensureWebSession(req, res, store);
         const referralToken = await store.createReferralToken('web:' + sessionId);
-        return send(res, 200, { ok: true, referralToken });
+        return send(res, 200, { referralToken });
       }
       if (req.method === 'GET' && url.pathname === '/api/healthz') {
         await store.health();
