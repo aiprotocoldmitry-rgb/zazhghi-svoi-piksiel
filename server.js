@@ -53,6 +53,7 @@ export async function createStore(pool) {
   return {
     async health() { await pool.query('SELECT 1'); },
     async count() { const r = await pool.query('SELECT COUNT(*)::bigint AS n FROM contributions'); return Number(r.rows[0].n); },
+    async hasContributed(identityKey) { const r = await pool.query('SELECT 1 FROM contributions WHERE identity_key = $1 LIMIT 1', [identityKey]); return r.rowCount > 0; },
     async add(identityKey, cellIndex, color, platform = 'web', externalUserId = null) {
       await pool.query('INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color) VALUES ($1,$2,$3,$4,$5)', [identityKey, platform, externalUserId, cellIndex, color]);
     },
@@ -91,6 +92,11 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
       if (req.method === 'GET' && url.pathname === '/api/heart') {
         const [participants, cells] = await Promise.all([store.count(), store.aggregate()]);
         return send(res, 200, { participants, cells });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/contribution-status') {
+        const viewerId = String(url.searchParams.get('viewerId') || '');
+        if (!/^[a-f0-9-]{16,80}$/i.test(viewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
+        return send(res, 200, { contributed: await store.hasContributed('web:' + viewerId) });
       }
       if (req.method === 'GET' && url.pathname === '/api/recent') {
         const recent = typeof store.recent === 'function' ? await store.recent(8) : [];
