@@ -215,10 +215,8 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
     try {
       const url = new URL(req.url, 'http://localhost');
       if (req.method === 'GET' && url.pathname === '/api/session') {
-        const legacyViewerId = String(url.searchParams.get('viewerId') || '');
-        if (legacyViewerId && !/^[a-f0-9-]{16,80}$/i.test(legacyViewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
-        await ensureWebSession(req, res, store, legacyViewerId);
-        return send(res, 200, { ok: true });
+        const sessionId = await ensureWebSession(req, res, store);
+        return send(res, 200, { ok: true, referralId: sessionId });
       }
       if (req.method === 'GET' && url.pathname === '/api/healthz') {
         await store.health();
@@ -283,18 +281,15 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
         return send(res, 200, { participants, cells, capacity: HEART_CAPACITY, remaining: Math.max(0, HEART_CAPACITY - participants) });
       }
       if (req.method === 'GET' && url.pathname === '/api/contribution-status') {
-        const viewerId = String(url.searchParams.get('viewerId') || '');
-        if (!/^[a-f0-9-]{16,80}$/i.test(viewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
-        const sessionId = await ensureWebSession(req, res, store, viewerId);
+        const sessionId = await ensureWebSession(req, res, store);
         return send(res, 200, { contributed: await store.hasContributed('web:' + sessionId) });
       }
       if (req.method === 'POST' && url.pathname === '/api/referral') {
         return send(res, 410, { error: 'Приглашение засчитывается только после успешного участия.' });
       }
       if (req.method === 'GET' && url.pathname === '/api/referral-count') {
-        const viewerId = String(url.searchParams.get('viewerId') || '');
-        if (!/^[a-f0-9-]{16,80}$/i.test(viewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
-        return send(res, 200, { referrals: await store.referralCount('web:' + viewerId) });
+        const sessionId = await ensureWebSession(req, res, store);
+        return send(res, 200, { referrals: await store.referralCount('web:' + sessionId) });
       }
       if (req.method === 'GET' && url.pathname === '/api/recent') {
         const recent = typeof store.recent === 'function' ? await store.recent(8) : [];
@@ -302,13 +297,11 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
       }
       if (req.method === 'POST' && url.pathname === '/api/contribute') {
         const input = await body(req);
-        const viewerId = String(input.viewerId || '');
         const color = String(input.color || '').toLowerCase();
-        if (!/^[a-f0-9-]{16,80}$/i.test(viewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
         if (!/^#[0-9a-f]{6}$/.test(color)) return send(res, 400, { error: 'Выбери цвет.' });
-        const sessionId = await ensureWebSession(req, res, store, viewerId);
+        const sessionId = await ensureWebSession(req, res, store);
         const referrerId = String(input.referrerId || '');
-        const validReferrer = /^[a-f0-9-]{16,80}$/i.test(referrerId) && referrerId !== viewerId ? 'web:' + referrerId : null;
+        const validReferrer = /^[a-f0-9-]{16,80}$/i.test(referrerId) && referrerId !== sessionId ? 'web:' + referrerId : null;
         let cellIndex;
         try { cellIndex = await store.add('web:' + sessionId, color, 'web', sessionId, validReferrer); }
         catch (error) {
