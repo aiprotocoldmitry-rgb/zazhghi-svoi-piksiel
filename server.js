@@ -703,6 +703,8 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
           }
           if (await store.hasContributed(identity)) {
             await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Твой пиксель уже горит. Второй раз участвовать нельзя ❤️' });
+          } else if (command === '/participate' || /^участвовать$/i.test(textValue)) {
+            await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Выбери цвет — он сразу зажжёт один свободный пиксель:', reply_markup: telegramColorKeyboard() });
           } else {
             await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Одно сердце — много людей. Нажми «Участвовать», затем выбери цвет.\n/link — связать аккаунты\n/invite — пригласить друга', reply_markup: { inline_keyboard: [[{ text: 'Участвовать', callback_data: 'participate' }, { text: 'Связать аккаунт', callback_data: 'link' }]] } });
           }
