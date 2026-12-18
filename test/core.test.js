@@ -93,7 +93,15 @@ test('website photo upload requires a contribution and stores only validated ima
       body: Buffer.from([0xff,0xd8,0xff,0x00])
     });
     assert.equal(uploaded.status, 201);
-    assert.equal(store.getStories ? (await store.getStories()).length : 0, 1);
+    assert.equal((await store.getStories()).length, 1);
+
+    const oversizedPhoto = Buffer.alloc(10 * 1024 * 1024 + 1);
+    oversizedPhoto.set([0xff,0xd8,0xff]);
+    const oversized = await fetch(base + '/api/story/upload', {
+      method: 'POST', headers: { cookie, 'content-type': 'image/jpeg' }, body: oversizedPhoto
+    });
+    assert.equal(oversized.status, 413);
+    assert.equal((await store.getStories()).length, 1);
   }, store, async () => 'story/test.jpg');
 });
 
