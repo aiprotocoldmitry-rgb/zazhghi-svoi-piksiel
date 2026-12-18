@@ -79,14 +79,14 @@ export async function createStore(pool) {
     DECLARE
       current_count INTEGER;
     BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v3')
-         AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v4') THEN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v4') THEN
         SELECT COUNT(*) INTO current_count FROM contributions;
-        IF current_count > 100 THEN
-          RAISE EXCEPTION 'Cannot reduce the heart to 100 pixels: % contributions already exist.', current_count;
+        IF current_count > 1368 THEN
+          RAISE EXCEPTION 'Cannot fit % existing contributions into a 1,368-pixel heart without deleting records.', current_count;
         END IF;
-        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_check;
-        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_range_v2;
+
+        -- Reassign indices in stable creation order. The temporary offset avoids
+        -- collisions with the existing unique index while preserving every row.
         UPDATE contributions SET cell_index = cell_index + 10000;
         WITH ranked AS (
           SELECT id, ROW_NUMBER() OVER (ORDER BY created_at, id) - 1 AS new_index
@@ -96,18 +96,10 @@ export async function createStore(pool) {
         SET cell_index = ranked.new_index
         FROM ranked
         WHERE contribution.id = ranked.id;
-        ALTER TABLE contributions
-          ADD CONSTRAINT contributions_cell_index_range_v3
-          CHECK (cell_index >= 0 AND cell_index < 100);
-      END IF;
-    END; $migration$;
-  `);
-  await pool.query(`
-    DO $migration$
-    BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v4') THEN
+
         ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_range_v3;
         ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_check;
+        ALTER TABLE contributions DROP CONSTRAINT IF EXISTS contributions_cell_index_range_v2;
         ALTER TABLE contributions
           ADD CONSTRAINT contributions_cell_index_range_v4
           CHECK (cell_index >= 0 AND cell_index < 1368);
