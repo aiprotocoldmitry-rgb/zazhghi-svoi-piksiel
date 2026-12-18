@@ -75,7 +75,7 @@ function buildHeart(){
       rect.setAttribute('class','cell');
       const cellIndex = index;
       rect.dataset.index=cellIndex;
-      rect.setAttribute('fill','#160d16');
+      rect.setAttribute('fill','#050505');
       rect.setAttribute('aria-label',`Пиксель ${cellIndex+1} из ${HEART_CAPACITY}`);
       frag.append(rect);
       const facet = document.createElementNS(NS,'path');
