@@ -52,6 +52,11 @@ test('Postgres migrates old heart records to the 100-pixel capacity', { skip: !p
     await store.linkExternalAccount(secondLinkCode, 'vk', 'vk-user-1');
     assert.deepEqual((await store.linkedPlatforms('web:inviter')).sort(), ['telegram','vk']);
 
+    const renewedBrowserCode = await store.createLinkCode('web:new-browser-session');
+    await store.linkExternalAccount(renewedBrowserCode, 'telegram', 'telegram-user-1');
+    assert.equal(await store.hasContributed('web:new-browser-session'), true);
+    assert.deepEqual((await store.linkedPlatforms('web:new-browser-session')).sort(), ['telegram','vk']);
+
     const duplicateWebCell = await store.add('web:duplicate-a', '#ff3b70', 'web', 'duplicate-a');
     const duplicateTelegramCell = await store.add('telegram:duplicate-b', '#42bfff', 'telegram', 'duplicate-b');
     const beforeMerge = await store.count();
