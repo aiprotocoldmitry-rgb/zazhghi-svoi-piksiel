@@ -28,11 +28,12 @@ export function isValidHeartCell(index) {
 
 export function getValidHeartCellIndices() {
   const indices = [];
-  for (let index = 0; index < HEART_COLS * HEART_ROWS; index++) {
+  for (let index = 0; index < HEART_MAX_CELL_INDEX; index++) {
     if (isValidHeartCell(index)) indices.push(index);
   }
   return indices;
 }
+const HEART_CAPACITY = getValidHeartCellIndices().length;
 
 
 export async function createPool(connectionString = process.env.DATABASE_URL) {
@@ -72,7 +73,30 @@ export async function createStore(pool) {
     async count() { const r = await pool.query('SELECT COUNT(*)::bigint AS n FROM contributions'); return Number(r.rows[0].n); },
     async hasContributed(identityKey) { const r = await pool.query('SELECT 1 FROM contributions WHERE identity_key = $1 LIMIT 1', [identityKey]); return r.rowCount > 0; },
     async add(identityKey, cellIndex, color, platform = 'web', externalUserId = null) {
-      await pool.query('INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color) VALUES ($1,$2,$3,$4,$5)', [identityKey, platform, externalUserId, cellIndex, color]);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock($1)', [734921]);
+        const existing = await client.query('SELECT 1 FROM contributions WHERE identity_key = $1 LIMIT 1', [identityKey]);
+        if (existing.rowCount) {
+          const error = new Error('Участие уже зарегистрировано.');
+          error.code = '23505';
+          throw error;
+        }
+        const total = await client.query('SELECT COUNT(*)::int AS n FROM contributions');
+        if (Number(total.rows[0].n) >= HEART_CAPACITY) {
+          const error = new Error('Все пиксели уже зажжены. Свободных мест больше нет.');
+          error.code = 'CAPACITY_REACHED';
+          throw error;
+        }
+        await client.query('INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color) VALUES ($1,$2,$3,$4,$5)', [identityKey, platform, externalUserId, cellIndex, color]);
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
     },
     async aggregate() {
       const r = await pool.query('SELECT cell_index AS "cellIndex", color, COUNT(*)::int AS count FROM contributions GROUP BY cell_index, color ORDER BY cell_index, count DESC');
@@ -108,7 +132,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
       }
       if (req.method === 'GET' && url.pathname === '/api/heart') {
         const [participants, cells] = await Promise.all([store.count(), store.aggregate()]);
-        return send(res, 200, { participants, cells });
+        return send(res, 200, { participants, cells, capacity: HEART_CAPACITY, remaining: Math.max(0, HEART_CAPACITY - participants) });
       }
       if (req.method === 'GET' && url.pathname === '/api/contribution-status') {
         const viewerId = String(url.searchParams.get('viewerId') || '');
@@ -130,6 +154,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
         try { await store.add('web:' + viewerId, cellIndex, color, 'web', viewerId); }
         catch (error) {
           if (error?.code === '23505') return send(res, 409, { error: 'Твой вклад уже сохранён. Второй раз участвовать нельзя.' });
+          if (error?.code === 'CAPACITY_REACHED') return send(res, 409, { error: error.message, full: true });
           throw error;
         }
         return send(res, 201, { ok: true, participants: await store.count() });
