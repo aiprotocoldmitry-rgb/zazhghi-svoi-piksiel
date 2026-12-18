@@ -115,7 +115,7 @@ function blend(hexes){
 function render(data){
   const participants=Number(data.participants);
   countEl.textContent=participants.toLocaleString('ru-RU');
-  if(capacityEl)capacityEl.textContent='Свободно пикселей: '+Math.max(0,Number(data.remaining??0)).toLocaleString('ru-RU');
+  if(capacityEl)capacityEl.textContent='Свободных пикселей: '+Math.max(0,Number(data.remaining??0)).toLocaleString('ru-RU')+' из '+HEART_CAPACITY;
   heartFull = Number(data.remaining ?? 0) <= 0;
   if(participateButton){
     participateButton.disabled=checkingContributionStatus||contributed||heartFull||!identityLinked;
@@ -214,9 +214,9 @@ async function refreshIntegrationStatus(){
     const response=await fetch('/api/integrations');
     const data=await response.json();
     const active=[];
-    if(data.telegram)active.push('Telegram');
-    if(data.vk)active.push('VK');
-    botStatus.textContent=active.length?'Подключены: '+active.join(' и '):'Боты ожидают подключения';
+    if(data.telegram)active.push('Telegram webhook активен');
+    if(data.vk)active.push('переменные VK заданы');
+    botStatus.textContent=active.length?active.join(' · '):'Telegram и VK ещё не подключены';
   }catch{botStatus.textContent='Статус ботов недоступен';}
 }
 linkCodeButton?.addEventListener('click',async()=>{
