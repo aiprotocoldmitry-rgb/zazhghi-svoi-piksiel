@@ -18,7 +18,8 @@ function memoryStore() {
       return [...groups.values()];
     },
     async add(key, cellIndex, color) {
-      if (rows.has(key)) { const error = new Error('duplicate'); error.code = '23505'; throw error; }
+      if (rows.has(key)) { const error = new Error('duplicate identity'); error.code = '23505'; throw error; }
+      if ([...rows.values()].some(row => row.cellIndex === cellIndex)) { const error = new Error('occupied cell'); error.code = 'CELL_TAKEN'; throw error; }
       rows.set(key, { cellIndex, color });
     }
   };
@@ -49,16 +50,21 @@ test('a browser identity can contribute only once', async () => withServer(async
   assert.equal((await contribute(base, id, firstCell)).status, 201);
   assert.equal((await contribute(base, id, secondCell)).status, 409);
 }));
-test('aggregates colors independently per visual cell', async () => withServer(async base => {
+test('stores one color in each independently selected visual cell', async () => withServer(async base => {
   const validCells = getValidHeartCellIndices();
-  const firstCell = validCells[0];
-  const secondCell = validCells[1];
-  await contribute(base, '00000000000000000000000000000001', firstCell, '#ff0000');
-  await contribute(base, '00000000000000000000000000000002', firstCell, '#00ff00');
-  await contribute(base, '00000000000000000000000000000003', secondCell, '#0000ff');
+  await contribute(base, '00000000000000000000000000000001', validCells[0], '#ff0000');
+  await contribute(base, '00000000000000000000000000000002', validCells[1], '#00ff00');
+  await contribute(base, '00000000000000000000000000000003', validCells[2], '#0000ff');
   const data = await (await fetch(base + '/api/heart')).json();
   assert.equal(data.cells.length, 3);
-  assert.equal(data.cells.filter(x => x.cellIndex === firstCell).reduce((n, x) => n + x.count, 0), 2);
+  assert.deepEqual(data.cells.map(x => x.color).sort(), ['#0000ff', '#00ff00', '#ff0000']);
+}));
+test('a visual cell cannot be claimed by two different browser identities', async () => withServer(async base => {
+  const cell = getValidHeartCellIndices()[0];
+  assert.equal((await contribute(base, '00000000000000000000000000000001', cell)).status, 201);
+  const response = await contribute(base, '00000000000000000000000000000002', cell);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).code, 'CELL_TAKEN');
 }));
 
 test('rejects grid positions outside the heart silhouette', async () => withServer(async base => {
