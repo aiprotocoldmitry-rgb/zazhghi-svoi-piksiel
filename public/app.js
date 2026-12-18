@@ -11,11 +11,16 @@ const storyUploadHint = document.querySelector('#story-upload-hint');
 const storyPhotoInput = document.querySelector('#story-photo');
 const storyUploadButton = document.querySelector('#story-upload-button');
 const storyUploadStatus = document.querySelector('#story-upload-status');
+const linkCodeButton = document.querySelector('#link-code-create');
+const linkCodeInput = document.querySelector('#link-code-input');
+const linkAccountButton = document.querySelector('#link-account-apply');
+const linkStatus = document.querySelector('#link-status');
+const botStatus = document.querySelector('#bot-status');
 const NS = 'http://www.w3.org/2000/svg';
-const COLS = 64, ROWS = 41, CELL = 10, HEART_CAPACITY = 1368;
+const COLS = 20, ROWS = 13, CELL = 32, HEART_CAPACITY = 100;
 function insideHeart(x,y){
-  const nx=(x-320)/210;
-  const ny=(227-y)/178;
+  const nx=(x-320)/175;
+  const ny=(204-y)/147;
   return Math.pow(nx*nx+ny*ny-1,3)-nx*nx*ny*ny*ny<=0;
 }
 let selectedColor = '#ff3b70';
@@ -79,18 +84,18 @@ function buildHeart(){
       index++;
     }
   }
-  svg.setAttribute('viewBox','0 0 640 410');
+  svg.setAttribute('viewBox','0 0 640 416');
   svg.setAttribute('width','640');
-  svg.setAttribute('height','410');
+  svg.setAttribute('height','416');
   svg.setAttribute('preserveAspectRatio','xMidYMid meet');
   const ribbon = document.createElementNS(NS,'path');
   ribbon.setAttribute('class','ribbon');
-  ribbon.setAttribute('d','M 8 205 C 105 75, 205 335, 320 205 S 535 75, 632 205');
+  ribbon.setAttribute('d','M 8 208 C 105 78, 205 338, 320 208 S 535 78, 632 208');
   const ribbonMotion = document.createElementNS(NS,'animate');
   ribbonMotion.setAttribute('attributeName','d');
   ribbonMotion.setAttribute('dur','16s');
   ribbonMotion.setAttribute('repeatCount','indefinite');
-  ribbonMotion.setAttribute('values','M 8 205 C 105 75, 205 335, 320 205 S 535 75, 632 205;M 8 205 C 110 335, 205 75, 320 205 S 535 335, 632 205;M 8 205 C 105 75, 205 335, 320 205 S 535 75, 632 205');
+  ribbonMotion.setAttribute('values','M 8 205 C 105 75, 205 335, 320 205 S 535 75, 632 205;M 8 208 C 110 338, 205 78, 320 208 S 535 338, 632 208;M 8 205 C 105 75, 205 335, 320 205 S 535 75, 632 205');
   ribbon.append(ribbonMotion);
   frag.append(ribbon);
   svg.append(frag);
@@ -119,6 +124,7 @@ function render(data){
   const energy=Math.min(1,participants/HEART_CAPACITY);
   document.documentElement.style.setProperty('--heart-energy',String(energy));
   document.documentElement.style.setProperty('--heart-glow',(3+energy*12)+'px');
+  document.documentElement.style.setProperty('--heart-pulse-duration',(5-energy*2.5)+'s');
   const groups=new Map();for(const item of data.cells){if(!groups.has(item.cellIndex))groups.set(item.cellIndex,[]);groups.get(item.cellIndex).push(item)}
   svg.querySelectorAll('.cell').forEach(cell=>{
     const items=groups.get(Number(cell.dataset.index));
@@ -200,6 +206,47 @@ storyUploadButton?.addEventListener('click',async()=>{
     storyUploadButton.disabled=false;
   }
 });
+
+async function refreshIntegrationStatus(){
+  if(!botStatus)return;
+  try{
+    const response=await fetch('/api/integrations');
+    const data=await response.json();
+    const active=[];
+    if(data.telegram)active.push('Telegram');
+    if(data.vk)active.push('VK');
+    botStatus.textContent=active.length?'Подключены: '+active.join(' и '):'Боты ожидают подключения';
+  }catch{botStatus.textContent='Статус ботов недоступен';}
+}
+linkCodeButton?.addEventListener('click',async()=>{
+  linkCodeButton.disabled=true;
+  if(linkStatus)linkStatus.textContent='Создаём одноразовый код…';
+  try{
+    await ensureSession();
+    const response=await fetch('/api/link-code',{method:'POST'});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'Не удалось создать код.');
+    if(linkStatus)linkStatus.textContent='Твой код: '+data.code+'. Отправь боту команду /link '+data.code+'. Код действует десять минут.';
+  }catch(error){if(linkStatus)linkStatus.textContent=error.message||'Ошибка соединения.';}
+  finally{linkCodeButton.disabled=false;}
+});
+linkAccountButton?.addEventListener('click',async()=>{
+  const code=(linkCodeInput?.value||'').trim();
+  if(!code){if(linkStatus)linkStatus.textContent='Введи код, который прислал бот.';return;}
+  linkAccountButton.disabled=true;
+  if(linkStatus)linkStatus.textContent='Связываем аккаунты…';
+  try{
+    await ensureSession();
+    const response=await fetch('/api/link-account',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code})});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'Не удалось связать аккаунты.');
+    if(linkStatus)linkStatus.textContent='Аккаунты связаны. Теперь сайт и бот распознают один вклад ❤️';
+    if(linkCodeInput)linkCodeInput.value='';
+    await checkContributionStatus();
+    await refresh();
+  }catch(error){if(linkStatus)linkStatus.textContent=error.message||'Ошибка соединения.';}
+  finally{linkAccountButton.disabled=false;}
+});
 const participateButton=document.querySelector('#participate');
 participateButton.addEventListener('click',()=>{
   if(checkingContributionStatus){toast('Проверяем твой вклад…');return;}
@@ -238,4 +285,4 @@ async function checkContributionStatus(){
   else if(heartFull){participateButton.textContent='Сердце заполнено';}
   updateStoryUploadVisibility();
 }
-buildHeart();refresh();checkContributionStatus();setInterval(refresh,15000);
+buildHeart();refresh();checkContributionStatus();refreshIntegrationStatus();setInterval(refresh,15000);
