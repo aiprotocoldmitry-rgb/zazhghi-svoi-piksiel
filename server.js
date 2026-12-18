@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 let s3Client;
@@ -71,6 +71,12 @@ export async function createStore(pool) {
       CHECK (referrer_key <> invited_key)
     );
     CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_key);
+    CREATE TABLE IF NOT EXISTS referral_tokens (
+      token_hash TEXT PRIMARY KEY,
+      referrer_key TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_referral_tokens_referrer ON referral_tokens(referrer_key);
     CREATE TABLE IF NOT EXISTS photo_stories (id BIGSERIAL PRIMARY KEY, platform TEXT NOT NULL, external_user_id TEXT, object_key TEXT NOT NULL UNIQUE, content_type TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
     CREATE INDEX IF NOT EXISTS idx_photo_stories_created ON photo_stories(created_at DESC);
   `);
@@ -111,6 +117,12 @@ export async function createStore(pool) {
     async health() { await pool.query('SELECT 1'); },
     async count() { const r = await pool.query('SELECT COUNT(*)::bigint AS n FROM contributions'); return Number(r.rows[0].n); },
     async hasContributed(identityKey) { const r = await pool.query('SELECT 1 FROM contributions WHERE identity_key = $1 LIMIT 1', [identityKey]); return r.rowCount > 0; },
+    async createReferralToken(identityKey) {
+      const token = randomBytes(32).toString('base64url');
+      const tokenHash = createHash('sha256').update(token).digest('hex');
+      await pool.query('INSERT INTO referral_tokens(token_hash, referrer_key) VALUES ($1,$2)', [tokenHash, identityKey]);
+      return token;
+    },
     async recordReferral(referrerKey, invitedKey) {
       if (!referrerKey || !invitedKey || referrerKey === invitedKey) return false;
       const r = await pool.query('INSERT INTO referrals(referrer_key, invited_key) VALUES ($1,$2) ON CONFLICT (invited_key) DO NOTHING', [referrerKey, invitedKey]);
@@ -127,7 +139,7 @@ export async function createStore(pool) {
       const r = await pool.query('SELECT id, object_key AS "objectKey", content_type AS "contentType", created_at AS "createdAt" FROM photo_stories ORDER BY created_at DESC LIMIT $1', [limit]);
       return r.rows;
     },
-    async add(identityKey, color, platform = 'web', externalUserId = null, referrerKey = null) {
+    async add(identityKey, color, platform = 'web', externalUserId = null, referrerTokenHash = null) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -149,10 +161,14 @@ export async function createStore(pool) {
         }
         const cellIndex = Number(available.rows[0].cellIndex);
         await client.query('INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color) VALUES ($1,$2,$3,$4,$5)', [identityKey, platform, externalUserId, cellIndex, color]);
-        if (referrerKey && referrerKey !== identityKey) {
-          const referrer = await client.query('SELECT 1 FROM contributions WHERE identity_key = $1 LIMIT 1', [referrerKey]);
-          if (referrer.rowCount) {
-            await client.query('INSERT INTO referrals(referrer_key, invited_key) VALUES ($1,$2) ON CONFLICT (invited_key) DO NOTHING', [referrerKey, identityKey]);
+        if (referrerTokenHash) {
+          const token = await client.query('SELECT referrer_key FROM referral_tokens WHERE token_hash = $1 LIMIT 1', [referrerTokenHash]);
+          const referrerKey = token.rows[0]?.referrer_key;
+          if (referrerKey && referrerKey !== identityKey) {
+            const referrer = await client.query('SELECT 1 FROM contributions WHERE identity_key = $1 LIMIT 1', [referrerKey]);
+            if (referrer.rowCount) {
+              await client.query('INSERT INTO referrals(referrer_key, invited_key) VALUES ($1,$2) ON CONFLICT (invited_key) DO NOTHING', [referrerKey, identityKey]);
+            }
           }
         }
         await client.query('COMMIT');
@@ -216,7 +232,8 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
       const url = new URL(req.url, 'http://localhost');
       if (req.method === 'GET' && url.pathname === '/api/session') {
         const sessionId = await ensureWebSession(req, res, store);
-        return send(res, 200, { ok: true, referralId: sessionId });
+        const referralToken = await store.createReferralToken('web:' + sessionId);
+        return send(res, 200, { ok: true, referralToken });
       }
       if (req.method === 'GET' && url.pathname === '/api/healthz') {
         await store.health();
@@ -300,10 +317,12 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
         const color = String(input.color || '').toLowerCase();
         if (!/^#[0-9a-f]{6}$/.test(color)) return send(res, 400, { error: 'Выбери цвет.' });
         const sessionId = await ensureWebSession(req, res, store);
-        const referrerId = String(input.referrerId || '');
-        const validReferrer = /^[a-f0-9-]{16,80}$/i.test(referrerId) && referrerId !== sessionId ? 'web:' + referrerId : null;
+        const referrerToken = String(input.referrerToken || '');
+        const validReferrerTokenHash = /^[A-Za-z0-9_-]{40,100}$/.test(referrerToken)
+          ? createHash('sha256').update(referrerToken).digest('hex')
+          : null;
         let cellIndex;
-        try { cellIndex = await store.add('web:' + sessionId, color, 'web', sessionId, validReferrer); }
+        try { cellIndex = await store.add('web:' + sessionId, color, 'web', sessionId, validReferrerTokenHash); }
         catch (error) {
           if (error?.code === 'CELL_TAKEN') return send(res, 409, { error: error.message, code: 'CELL_TAKEN' });
           if (error?.code === '23505') return send(res, 409, { error: 'Твой вклад уже сохранён. Второй раз участвовать нельзя.' });
