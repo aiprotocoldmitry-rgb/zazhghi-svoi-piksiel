@@ -39,12 +39,18 @@ test('Postgres migrates old heart records to the 1,368-pixel capacity', { skip: 
     assert.equal(new Set(allCells).size, 220);
     assert.equal(await store.count(), 220);
 
+    await store.add('web:inviter', '#ff3b70', 'web', 'inviter');
     const referralToken = await store.createReferralToken('web:inviter');
     const referralTokenHash = createHash('sha256').update(referralToken).digest('hex');
     await store.add('web:invited', '#42bfff', 'web', 'invited', referralTokenHash);
-    assert.equal(await store.referralCount('web:inviter'), 0);
-    await store.add('web:inviter', '#ff3b70', 'web', 'inviter');
     assert.equal(await store.referralCount('web:inviter'), 1);
+
+    const lateToken = await store.createReferralToken('web:late-inviter');
+    const lateTokenHash = createHash('sha256').update(lateToken).digest('hex');
+    await store.add('web:late-invited', '#42bfff', 'web', 'late-invited', lateTokenHash);
+    assert.equal(await store.referralCount('web:late-inviter'), 0);
+    await store.add('web:late-inviter', '#ff3b70', 'web', 'late-inviter');
+    assert.equal(await store.referralCount('web:late-inviter'), 0);
 
     await assert.rejects(
       pool.query(
