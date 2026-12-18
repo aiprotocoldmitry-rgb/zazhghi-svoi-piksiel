@@ -70,7 +70,7 @@ test('Postgres migrates old heart records to the 100-pixel capacity', { skip: !p
     await assert.rejects(
       pool.query(`
         INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color)
-        SELECT identity_key, 'web', 'duplicate', 222, '#00ff00'
+        SELECT identity_key, 'web', 'duplicate', 22, '#00ff00'
         FROM contributions ORDER BY identity_key LIMIT 1
       `),
       error => error.code === '23505'
