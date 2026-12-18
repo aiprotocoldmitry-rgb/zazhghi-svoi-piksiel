@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash, randomBytes } from 'node:crypto';
-import { createAppServer, getValidHeartCellIndices, isValidHeartCell } from '../server.js';
+import { createAppServer, getValidHeartCellIndices, isAllowedVkPhotoUrl, isValidHeartCell } from '../server.js';
 
 const CAPACITY = 1368;
 
@@ -57,6 +57,15 @@ async function referralCount(base, cookie) {
   const response = await fetch(base + '/api/referral-count', { headers: cookie ? { cookie } : {} });
   return response.json();
 }
+
+test('VK photo downloads accept only HTTPS URLs on VK image hosts', () => {
+  assert.equal(isAllowedVkPhotoUrl('https://sun9-12.userapi.com/photo.jpg'), true);
+  assert.equal(isAllowedVkPhotoUrl('https://vk.com/photo.jpg'), true);
+  assert.equal(isAllowedVkPhotoUrl('http://sun9-12.userapi.com/photo.jpg'), false);
+  assert.equal(isAllowedVkPhotoUrl('https://evil.example/photo.jpg'), false);
+  assert.equal(isAllowedVkPhotoUrl('https://userapi.com.evil.example/photo.jpg'), false);
+  assert.equal(isAllowedVkPhotoUrl('not a url'), false);
+});
 
 test('API responses include browser security headers and malformed cookies do not crash requests', async () => withServer(async base => {
   const response = await fetch(base + '/api/contribution-status', { headers: { cookie: 'pixel-heart-session=%E0%A4%A' } });
