@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createPool, createStore } from '../server.js';
 
 test('Postgres migrates old heart records to the 1,368-pixel capacity', { skip: !process.env.DATABASE_URL }, async () => {
@@ -38,6 +39,13 @@ test('Postgres migrates old heart records to the 1,368-pixel capacity', { skip: 
     assert.equal(new Set(allCells).size, 220);
     assert.equal(await store.count(), 220);
 
+    const referralToken = await store.createReferralToken('web:inviter');
+    const referralTokenHash = createHash('sha256').update(referralToken).digest('hex');
+    await store.add('web:invited', '#42bfff', 'web', 'invited', referralTokenHash);
+    assert.equal(await store.referralCount('web:inviter'), 0);
+    await store.add('web:inviter', '#ff3b70', 'web', 'inviter');
+    assert.equal(await store.referralCount('web:inviter'), 1);
+
     await assert.rejects(
       pool.query(
         "INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color) VALUES ('invalid:cell','web','invalid',1368,'#ff0000')"
@@ -47,7 +55,7 @@ test('Postgres migrates old heart records to the 1,368-pixel capacity', { skip: 
     await assert.rejects(
       pool.query(`
         INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color)
-        SELECT identity_key, 'web', 'duplicate', 145, '#00ff00'
+        SELECT identity_key, 'web', 'duplicate', 222, '#00ff00'
         FROM contributions ORDER BY identity_key LIMIT 1
       `),
       error => error.code === '23505'
