@@ -48,7 +48,8 @@ async function referralCount(base, cookie) {
   const response = await fetch(base + '/api/referral-count', { headers: cookie ? { cookie } : {} });
   return response.json();
 }
-\ntest('the heart exposes exactly 1,368 valid pixel indices', () => {
+
+test('the heart exposes exactly 1,368 valid pixel indices', () => {
   const indices = getValidHeartCellIndices();
   assert.equal(indices.length, CAPACITY);
   assert.equal(new Set(indices).size, CAPACITY);
