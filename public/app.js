@@ -85,6 +85,7 @@ function buildHeart(){
       index++;
     }
   }
+  if(index!==HEART_CAPACITY)throw new Error('Heart geometry has '+index+' cells; expected '+HEART_CAPACITY+'.');
   svg.setAttribute('viewBox','0 0 640 416');
   svg.setAttribute('width','640');
   svg.setAttribute('height','416');
