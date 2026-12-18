@@ -2,57 +2,67 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
-const DB_PATH = process.env.DB_PATH || join(ROOT, 'data', 'heart.sqlite');
-const fs = await import('node:fs');
-fs.mkdirSync(join(ROOT, 'data'), { recursive: true });
 
-export function createStore(path = DB_PATH) {
-  const db = new DatabaseSync(path);
-  db.exec(`PRAGMA journal_mode = WAL;
-    PRAGMA foreign_keys = ON;
+export async function createPool(connectionString = process.env.DATABASE_URL) {
+  if (!connectionString) throw new Error('DATABASE_URL не задан.');
+  const { Pool } = await import('pg');
+  return new Pool({ connectionString, max: 10, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000 });
+}
+
+// Safe, repeatable migration. Existing records are never deleted or reset.
+export async function createStore(pool) {
+  await pool.query(\`
     CREATE TABLE IF NOT EXISTS contributions (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      viewer_id TEXT NOT NULL UNIQUE,
-      cell_index INTEGER NOT NULL CHECK(cell_index >= 0),
-      color TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      id BIGSERIAL PRIMARY KEY,
+      identity_key TEXT NOT NULL UNIQUE,
+      platform TEXT NOT NULL DEFAULT 'web',
+      external_user_id TEXT,
+      cell_index INTEGER NOT NULL CHECK (cell_index >= 0 AND cell_index < 2624),
+      color TEXT NOT NULL CHECK (color ~ '^#[0-9a-fA-F]{6}$'),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-    CREATE INDEX IF NOT EXISTS idx_contributions_cell ON contributions(cell_index);`);
+    CREATE INDEX IF NOT EXISTS idx_contributions_cell ON contributions(cell_index);
+    CREATE INDEX IF NOT EXISTS idx_contributions_platform_user ON contributions(platform, external_user_id);
+  \`);
   return {
-    count() { return db.prepare('SELECT COUNT(*) AS n FROM contributions').get().n; },
-    has(viewerId) { return Boolean(db.prepare('SELECT 1 FROM contributions WHERE viewer_id = ?').get(viewerId)); },
-    add(viewerId, cellIndex, color) {
-      db.prepare('INSERT INTO contributions(viewer_id, cell_index, color) VALUES (?, ?, ?)').run(viewerId, cellIndex, color);
+    async health() { await pool.query('SELECT 1'); },
+    async count() { const r = await pool.query('SELECT COUNT(*)::bigint AS n FROM contributions'); return Number(r.rows[0].n); },
+    async add(identityKey, cellIndex, color, platform = 'web', externalUserId = null) {
+      await pool.query('INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color) VALUES ($1,$2,$3,$4,$5)', [identityKey, platform, externalUserId, cellIndex, color]);
     },
-    aggregate() {
-      return db.prepare(`SELECT cell_index AS cellIndex, color, COUNT(*) AS count
-        FROM contributions GROUP BY cell_index, color ORDER BY cell_index, count DESC`).all();
+    async aggregate() {
+      const r = await pool.query('SELECT cell_index AS "cellIndex", color, COUNT(*)::int AS count FROM contributions GROUP BY cell_index, color ORDER BY cell_index, count DESC');
+      return r.rows;
     },
-    close() { db.close(); }
+    async close() { await pool.end(); }
   };
 }
 
-const store = createStore();
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8' };
 function send(res, status, data, type = 'application/json; charset=utf-8') {
   res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
   res.end(type.startsWith('application/json') ? JSON.stringify(data) : data);
 }
 async function body(req) {
-  let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 10_000) throw new Error('Слишком большой запрос'); }
+  let raw = '';
+  for await (const chunk of req) { raw += chunk; if (raw.length > 10000) throw new Error('Request too large'); }
   return JSON.parse(raw || '{}');
 }
 
-export function createAppServer({ store: dataStore = store, port = Number(process.env.PORT || 3000) } = {}) {
+export function createAppServer({ store, port = Number(process.env.PORT || 3000) } = {}) {
+  if (!store) throw new Error('PostgreSQL store is required.');
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
-      if (req.method === 'GET' && url.pathname === '/api/healthz') return send(res, 200, { ok: true });
+      if (req.method === 'GET' && url.pathname === '/api/healthz') {
+        await store.health();
+        return send(res, 200, { ok: true, database: 'connected' });
+      }
       if (req.method === 'GET' && url.pathname === '/api/heart') {
-        return send(res, 200, { participants: dataStore.count(), cells: dataStore.aggregate() });
+        const [participants, cells] = await Promise.all([store.count(), store.aggregate()]);
+        return send(res, 200, { participants, cells });
       }
       if (req.method === 'POST' && url.pathname === '/api/contribute') {
         const input = await body(req);
@@ -62,27 +72,39 @@ export function createAppServer({ store: dataStore = store, port = Number(proces
         if (!/^[a-f0-9-]{16,80}$/i.test(viewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
         if (!Number.isSafeInteger(cellIndex) || cellIndex < 0 || cellIndex >= 2624) return send(res, 400, { error: 'Выбери ячейку внутри сердца.' });
         if (!/^#[0-9a-f]{6}$/.test(color)) return send(res, 400, { error: 'Выбери цвет.' });
-        if (dataStore.has(viewerId)) return send(res, 409, { error: 'Твой вклад уже сохранён. Второй раз участвовать нельзя.' });
-        try { dataStore.add(viewerId, cellIndex, color); }
-        catch (error) { if (String(error).includes('UNIQUE')) return send(res, 409, { error: 'Твой вклад уже сохранён.' }); throw error; }
-        return send(res, 201, { ok: true, participants: dataStore.count() });
+        try { await store.add('web:' + viewerId, cellIndex, color, 'web', viewerId); }
+        catch (error) {
+          if (error?.code === '23505') return send(res, 409, { error: 'Твой вклад уже сохранён. Второй раз участвовать нельзя.' });
+          throw error;
+        }
+        return send(res, 201, { ok: true, participants: await store.count() });
       }
       if (req.method === 'GET') {
         const requested = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
         const safe = normalize(requested).replace(/^([.][.][/\\])+/, '');
-        const file = join(ROOT, 'public', safe);
-        if (!file.startsWith(join(ROOT, 'public'))) return send(res, 403, 'Forbidden', 'text/plain');
-        try { const content = await readFile(file); return send(res, 200, content, MIME[extname(file)] || 'application/octet-stream'); }
+        const root = join(ROOT, 'public');
+        const file = join(root, safe);
+        if (!file.startsWith(root + '/') && file !== root) return send(res, 403, 'Forbidden', 'text/plain');
+        try { return send(res, 200, await readFile(file), MIME[extname(file)] || 'application/octet-stream'); }
         catch { return send(res, 404, 'Not found', 'text/plain; charset=utf-8'); }
       }
       send(res, 404, { error: 'Not found' });
-    } catch (error) { send(res, 400, { error: error instanceof SyntaxError ? 'Некорректный JSON.' : 'Не удалось обработать запрос.' }); }
+    } catch (error) {
+      const status = error instanceof SyntaxError ? 400 : 500;
+      if (status === 500) console.error('Request failed:', error);
+      send(res, status, { error: status === 400 ? 'Некорректный JSON.' : 'Внутренняя ошибка сервера.' });
+    }
   });
   return { server, listen: () => new Promise(resolve => server.listen(port, '0.0.0.0', () => resolve(server.address()))), close: () => new Promise(resolve => server.close(resolve)) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const app = createAppServer();
+  const pool = await createPool();
+  const store = await createStore(pool);
+  const app = createAppServer({ store });
   const address = await app.listen();
-  console.log(`Зажги свой пиксель запущен: http://localhost:${address.port}`);
+  console.log('Зажги свой пиксель запущен на порту ' + address.port);
+  const shutdown = async () => { await app.close(); await store.close(); process.exit(0); };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
