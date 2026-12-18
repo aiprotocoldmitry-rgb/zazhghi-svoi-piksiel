@@ -76,6 +76,7 @@ export async function createStore(pool) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS idx_contributions_cell ON contributions(cell_index);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_contributions_one_per_cell ON contributions(cell_index);
     CREATE INDEX IF NOT EXISTS idx_contributions_platform_user ON contributions(platform, external_user_id);
     CREATE TABLE IF NOT EXISTS referrals (
       id BIGSERIAL PRIMARY KEY,
@@ -188,6 +189,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
       }
       if (req.method === 'GET' && url.pathname === '/api/story') {
         const stories = await store.getStories(30);
+        if (!stories.length) return send(res, 200, { stories: [] });
         const client = await getS3();
         const { GetObjectCommand } = await import('@aws-sdk/client-s3');
         const { getSignedUrl } = await import('@aws-sdk/s3-request-presigner');
