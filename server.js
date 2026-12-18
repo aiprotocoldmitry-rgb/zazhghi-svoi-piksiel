@@ -13,7 +13,7 @@ export async function createPool(connectionString = process.env.DATABASE_URL) {
 
 // Safe, repeatable migration. Existing records are never deleted or reset.
 export async function createStore(pool) {
-  await pool.query(\`
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS contributions (
       id BIGSERIAL PRIMARY KEY,
       identity_key TEXT NOT NULL UNIQUE,
@@ -25,7 +25,7 @@ export async function createStore(pool) {
     );
     CREATE INDEX IF NOT EXISTS idx_contributions_cell ON contributions(cell_index);
     CREATE INDEX IF NOT EXISTS idx_contributions_platform_user ON contributions(platform, external_user_id);
-  \`);
+  `);
   return {
     async health() { await pool.query('SELECT 1'); },
     async count() { const r = await pool.query('SELECT COUNT(*)::bigint AS n FROM contributions'); return Number(r.rows[0].n); },
