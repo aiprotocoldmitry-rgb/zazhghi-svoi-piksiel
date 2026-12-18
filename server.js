@@ -121,7 +121,7 @@ export async function createStore(pool) {
       const r = await pool.query('SELECT id, object_key AS "objectKey", content_type AS "contentType", created_at AS "createdAt" FROM photo_stories ORDER BY created_at DESC LIMIT $1', [limit]);
       return r.rows;
     },
-    async add(identityKey, cellIndex, color, platform = 'web', externalUserId = null, referrerKey = null) {
+    async add(identityKey, color, platform = 'web', externalUserId = null, referrerKey = null) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -132,23 +132,22 @@ export async function createStore(pool) {
           error.code = '23505';
           throw error;
         }
-        const occupied = await client.query('SELECT 1 FROM contributions WHERE cell_index = $1 LIMIT 1', [cellIndex]);
-        if (occupied.rowCount) {
-          const error = new Error('Этот пиксель уже зажжён. Выбери другой.');
-          error.code = 'CELL_TAKEN';
-          throw error;
-        }
-        const total = await client.query('SELECT COUNT(*)::int AS n FROM contributions');
-        if (Number(total.rows[0].n) >= HEART_CAPACITY) {
+        const available = await client.query(
+          'SELECT candidate AS "cellIndex" FROM generate_series(0, $1 - 1) AS candidate WHERE NOT EXISTS (SELECT 1 FROM contributions WHERE cell_index = candidate) ORDER BY candidate LIMIT 1',
+          [HEART_CAPACITY]
+        );
+        if (!available.rowCount) {
           const error = new Error('Все пиксели уже зажжены. Свободных мест больше нет.');
           error.code = 'CAPACITY_REACHED';
           throw error;
         }
+        const cellIndex = Number(available.rows[0].cellIndex);
         await client.query('INSERT INTO contributions(identity_key, platform, external_user_id, cell_index, color) VALUES ($1,$2,$3,$4,$5)', [identityKey, platform, externalUserId, cellIndex, color]);
         if (referrerKey && referrerKey !== identityKey) {
           await client.query('INSERT INTO referrals(referrer_key, invited_key) VALUES ($1,$2) ON CONFLICT (invited_key) DO NOTHING', [referrerKey, identityKey]);
         }
         await client.query('COMMIT');
+        return cellIndex;
       } catch (error) {
         await client.query('ROLLBACK');
         throw error;
@@ -270,21 +269,20 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
       if (req.method === 'POST' && url.pathname === '/api/contribute') {
         const input = await body(req);
         const viewerId = String(input.viewerId || '');
-        const cellIndex = Number(input.cellIndex);
         const color = String(input.color || '').toLowerCase();
         if (!/^[a-f0-9-]{16,80}$/i.test(viewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
-        if (!isValidHeartCell(cellIndex)) return send(res, 400, { error: 'Выбери ячейку внутри сердца.' });
         if (!/^#[0-9a-f]{6}$/.test(color)) return send(res, 400, { error: 'Выбери цвет.' });
         const referrerId = String(input.referrerId || '');
         const validReferrer = /^[a-f0-9-]{16,80}$/i.test(referrerId) && referrerId !== viewerId ? 'web:' + referrerId : null;
-        try { await store.add('web:' + viewerId, cellIndex, color, 'web', viewerId, validReferrer); }
+        let cellIndex;
+        try { cellIndex = await store.add('web:' + viewerId, color, 'web', viewerId, validReferrer); }
         catch (error) {
           if (error?.code === 'CELL_TAKEN') return send(res, 409, { error: error.message, code: 'CELL_TAKEN' });
           if (error?.code === '23505') return send(res, 409, { error: 'Твой вклад уже сохранён. Второй раз участвовать нельзя.' });
           if (error?.code === 'CAPACITY_REACHED') return send(res, 409, { error: error.message, full: true });
           throw error;
         }
-        return send(res, 201, { ok: true, participants: await store.count() });
+        return send(res, 201, { ok: true, cellIndex, participants: await store.count() });
       }
       if (req.method === 'GET') {
         const requested = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));

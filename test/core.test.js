@@ -17,10 +17,13 @@ function memoryStore() {
       }
       return [...groups.values()];
     },
-    async add(key, cellIndex, color) {
+    async add(key, color) {
       if (rows.has(key)) { const error = new Error('duplicate identity'); error.code = '23505'; throw error; }
-      if ([...rows.values()].some(row => row.cellIndex === cellIndex)) { const error = new Error('occupied cell'); error.code = 'CELL_TAKEN'; throw error; }
+      if (rows.size >= 100) { const error = new Error('full'); error.code = 'CAPACITY_REACHED'; throw error; }
+      const occupied = new Set([...rows.values()].map(row => row.cellIndex));
+      const cellIndex = Array.from({length:100},(_,i)=>i).find(i=>!occupied.has(i));
       rows.set(key, { cellIndex, color });
+      return cellIndex;
     }
   };
 }
@@ -30,49 +33,45 @@ async function withServer(fn) {
   try { await fn('http://127.0.0.1:' + address.port); }
   finally { await app.close(); }
 }
-async function contribute(base, viewerId, cellIndex, color = '#ff3b70') {
-  return fetch(base + '/api/contribute', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ viewerId, cellIndex, color }) });
+async function contribute(base, viewerId, color = '#ff3b70') {
+  return fetch(base + '/api/contribute', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ viewerId, color }) });
 }
 
-test('accepts exactly 100 unique contributions and rejects the 101st pixel', async () => withServer(async base => {
-  const validCells = getValidHeartCellIndices();
-  assert.equal(validCells.length, 100);
-  for (let i = 1; i <= 100; i++) assert.equal((await contribute(base, String(i).padStart(32, '0'), validCells[i - 1])).status, 201);
+test('automatically assigns all 100 pixels and rejects the 101st participant', async () => withServer(async base => {
+  const assigned = [];
+  for (let i = 1; i <= 100; i++) {
+    const response = await contribute(base, String(i).padStart(32, '0'));
+    assert.equal(response.status, 201);
+    assigned.push((await response.json()).cellIndex);
+  }
+  assert.equal(new Set(assigned).size, 100);
+  assert.deepEqual([...assigned].sort((a,b)=>a-b), Array.from({length:100},(_,i)=>i));
   const data = await (await fetch(base + '/api/heart')).json();
   assert.equal(data.participants, 100);
   assert.equal(data.capacity, 100);
   assert.equal(data.remaining, 0);
-  assert.equal((await contribute(base, '00000000000000000000000000000101', 100)).status, 400);
+  const full = await contribute(base, '00000000000000000000000000000101');
+  assert.equal(full.status, 409);
+  assert.equal((await full.json()).full, true);
 }));
 test('a browser identity can contribute only once', async () => withServer(async base => {
-  const validCells = getValidHeartCellIndices();
-  const firstCell = validCells[0];
-  const secondCell = validCells[1];
   const id = '00000000000000000000000000000001';
-  assert.equal((await contribute(base, id, firstCell)).status, 201);
-  assert.equal((await contribute(base, id, secondCell)).status, 409);
+  assert.equal((await contribute(base, id)).status, 201);
+  assert.equal((await contribute(base, id)).status, 409);
 }));
 test('stores one color in each independently selected visual cell', async () => withServer(async base => {
   const validCells = getValidHeartCellIndices();
-  await contribute(base, '00000000000000000000000000000001', validCells[0], '#ff0000');
-  await contribute(base, '00000000000000000000000000000002', validCells[1], '#00ff00');
-  await contribute(base, '00000000000000000000000000000003', validCells[2], '#0000ff');
+  await contribute(base, '00000000000000000000000000000001', '#ff0000');
+  await contribute(base, '00000000000000000000000000000002', '#00ff00');
+  await contribute(base, '00000000000000000000000000000003', '#0000ff');
   const data = await (await fetch(base + '/api/heart')).json();
   assert.equal(data.cells.length, 3);
   assert.deepEqual(data.cells.map(x => x.color).sort(), ['#0000ff', '#00ff00', '#ff0000']);
 }));
-test('a visual cell cannot be claimed by two different browser identities', async () => withServer(async base => {
-  const cell = getValidHeartCellIndices()[0];
-  assert.equal((await contribute(base, '00000000000000000000000000000001', cell)).status, 201);
-  const response = await contribute(base, '00000000000000000000000000000002', cell);
-  assert.equal(response.status, 409);
-  assert.equal((await response.json()).code, 'CELL_TAKEN');
-}));
-
-test('accepts all 100 heart pixels and rejects indices outside the heart', async () => withServer(async base => {
-  assert.equal(isValidHeartCell(0), true);
-  assert.equal(isValidHeartCell(99), true);
-  assert.equal(isValidHeartCell(100), false);
-  assert.equal((await contribute(base, '00000000000000000000000000000001', 0)).status, 201);
-  assert.equal((await contribute(base, '00000000000000000000000000000002', 100)).status, 400);
+test('concurrent participants receive different pixels automatically', async () => withServer(async base => {
+  const requests = Array.from({length:25},(_,i)=>contribute(base,String(i+1).padStart(32,'0')));
+  const responses = await Promise.all(requests);
+  assert.ok(responses.every(response=>response.status===201));
+  const indices = await Promise.all(responses.map(async response=>(await response.json()).cellIndex));
+  assert.equal(new Set(indices).size,25);
 }));
