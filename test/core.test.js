@@ -42,14 +42,20 @@ test('accepts more than 100 unique contributions', async () => withServer(async 
   assert.equal(data.cells.reduce((n, item) => n + item.count, 0), 150);
 }));
 test('a browser identity can contribute only once', async () => withServer(async base => {
+  const validCells = getValidHeartCellIndices();
+  const firstCell = validCells[0];
+  const secondCell = validCells[1];
   const id = '00000000000000000000000000000001';
-  assert.equal((await contribute(base, id, 12)).status, 201);
-  assert.equal((await contribute(base, id, 13)).status, 409);
+  assert.equal((await contribute(base, id, firstCell)).status, 201);
+  assert.equal((await contribute(base, id, secondCell)).status, 409);
 }));
 test('aggregates colors independently per visual cell', async () => withServer(async base => {
-  await contribute(base, '00000000000000000000000000000001', 7, '#ff0000');
-  await contribute(base, '00000000000000000000000000000002', 7, '#00ff00');
-  await contribute(base, '00000000000000000000000000000003', 8, '#0000ff');
+  const validCells = getValidHeartCellIndices();
+  const firstCell = validCells[0];
+  const secondCell = validCells[1];
+  await contribute(base, '00000000000000000000000000000001', firstCell, '#ff0000');
+  await contribute(base, '00000000000000000000000000000002', firstCell, '#00ff00');
+  await contribute(base, '00000000000000000000000000000003', secondCell, '#0000ff');
   const data = await (await fetch(base + '/api/heart')).json();
   assert.equal(data.cells.length, 3);
   assert.equal(data.cells.filter(x => x.cellIndex === 7).reduce((n, x) => n + x.count, 0), 2);
@@ -57,8 +63,8 @@ test('aggregates colors independently per visual cell', async () => withServer(a
 
 test('rejects grid positions outside the heart silhouette', async () => withServer(async base => {
   assert.equal(isValidHeartCell(0), false);
-  assert.equal(isValidHeartCell(32 * 0 + 0), false);
-  assert.equal(isValidHeartCell(20 * 64 + 32), true);
+  const centerCell = 20 * 64 + 32;
+  assert.equal(isValidHeartCell(centerCell), true);
   assert.equal((await contribute(base, '00000000000000000000000000000001', 0)).status, 400);
-  assert.equal((await contribute(base, '00000000000000000000000000000002', 20 * 64 + 32)).status, 201);
+  assert.equal((await contribute(base, '00000000000000000000000000000002', centerCell)).status, 201);
 }));
