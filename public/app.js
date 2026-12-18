@@ -1,5 +1,6 @@
 const svg = document.querySelector('#heart');
 const countEl = document.querySelector('#count');
+const capacityEl = document.querySelector('#capacity');
 const statusEl = document.querySelector('#status');
 const hintEl = document.querySelector('#hint');
 const toastEl = document.querySelector('#toast');
@@ -59,6 +60,7 @@ function blend(hexes){
 function render(data){
   const participants=Number(data.participants);
   countEl.textContent=participants.toLocaleString('ru-RU');
+  if(capacityEl)capacityEl.textContent='Свободно пикселей: '+Math.max(0,Number(data.remaining??0)).toLocaleString('ru-RU');
   svg.classList.toggle('lit',participants>0);
   document.documentElement.style.setProperty('--heart-energy',String(Math.min(1,participants/100)));
   const groups=new Map();for(const item of data.cells){if(!groups.has(item.cellIndex))groups.set(item.cellIndex,[]);groups.get(item.cellIndex).push(item)}
@@ -88,7 +90,7 @@ async function contribute(cellIndex){
   try{
     const r=await fetch('/api/contribute',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({viewerId,cellIndex,color:selectedColor})});
     const result=await r.json();
-    if(!r.ok){if(r.status===409){contributed=true;localStorage.setItem('pixel-heart-contributed','1');}throw new Error(result.error||'Не удалось сохранить вклад.');}
+    if(!r.ok){if(r.status===409&&!result.full){contributed=true;localStorage.setItem('pixel-heart-contributed','1');}if(result.full){await refresh();}throw new Error(result.error||'Не удалось сохранить вклад.');}
     contributed=true;localStorage.setItem('pixel-heart-contributed','1');hintEl.textContent='Ты стал частью общего сердца. Спасибо!';toast('Твой цвет теперь в общем сердце ❤️');await refresh();
   }catch(e){hintEl.textContent='Выбери ячейку, чтобы оставить свой цвет';toast(e.message||'Ошибка соединения. Попробуй ещё раз.');}
 }
