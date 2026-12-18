@@ -1,0 +1,9 @@
+{
+  "name": "zazhghi-svoi-piksiel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Общее сердце — анонимные цветовые вклады участников",
+  "type": "module",
+  "scripts": {"start": "node server.js", "test": "node --test"},
+  "engines": {"node": ">=22.5.0"}
+}
