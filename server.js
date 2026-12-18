@@ -750,7 +750,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
             const [command, argument] = textValue.split(/\s+/, 2);
             if (payload?.color) {
               const result = await botContribute(store, 'vk', externalId, payload.color);
-              await vkSendMessage(peerId, result.ok ? 'Твой цвет теперь в общем сердце ❤️ Уже зажгли: ' + result.participants + ' из 100.' : result.message);
+              await vkSendMessage(peerId, result.ok ? 'Твой цвет теперь в общем сердце ❤️ Уже зажгли: ' + result.participants + ' из 100. После встречи отправь фото гуашевого сердечка в этот чат.' : result.message);
             } else if (payload?.action === 'participate') {
               if (await store.hasContributed(identity)) await vkSendMessage(peerId, 'Твой пиксель уже горит. Второй раз участвовать нельзя ❤️');
               else await vkSendMessage(peerId, 'Выбери цвет — он сразу зажжёт один свободный пиксель:', vkColorKeyboard());
