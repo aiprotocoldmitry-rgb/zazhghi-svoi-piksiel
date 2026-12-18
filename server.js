@@ -2,8 +2,29 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
+let s3Client;
+async function getS3() {
+  const { S3_ENDPOINT, S3_REGION, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_BUCKET } = process.env;
+  if (!S3_ENDPOINT || !S3_REGION || !S3_ACCESS_KEY_ID || !S3_SECRET_ACCESS_KEY || !S3_BUCKET) throw new Error('Photo storage is not configured.');
+  if (!s3Client) {
+    const { S3Client } = await import('@aws-sdk/client-s3');
+    s3Client = new S3Client({ endpoint: S3_ENDPOINT, region: S3_REGION, credentials: { accessKeyId: S3_ACCESS_KEY_ID, secretAccessKey: S3_SECRET_ACCESS_KEY } });
+  }
+  return s3Client;
+}
+async function savePhoto(buffer, contentType) {
+  if (!contentType || !/^image\/(jpeg|png|webp)$/.test(contentType)) throw new Error('Only JPEG, PNG and WebP photos are accepted.');
+  if (!buffer?.length || buffer.length > 10 * 1024 * 1024) throw new Error('Photo must be between 1 byte and 10 MB.');
+  const ext = contentType === 'image/jpeg' ? 'jpg' : contentType.split('/')[1];
+  const objectKey = 'story/' + new Date().toISOString().slice(0,10) + '/' + randomUUID() + '.' + ext;
+  const client = await getS3();
+  const { PutObjectCommand } = await import('@aws-sdk/client-s3');
+  await client.send(new PutObjectCommand({ Bucket: process.env.S3_BUCKET, Key: objectKey, Body: buffer, ContentType: contentType, CacheControl: 'public, max-age=3600' }));
+  return objectKey;
+}
 
 const HEART_COLS = 64;
 const HEART_ROWS = 41;
@@ -64,6 +85,8 @@ export async function createStore(pool) {
       CHECK (referrer_key <> invited_key)
     );
     CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_key);
+    CREATE TABLE IF NOT EXISTS photo_stories (id BIGSERIAL PRIMARY KEY, platform TEXT NOT NULL, external_user_id TEXT, object_key TEXT NOT NULL UNIQUE, content_type TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+    CREATE INDEX IF NOT EXISTS idx_photo_stories_created ON photo_stories(created_at DESC);
   `);
   await pool.query(`
     DO $migration$
@@ -88,6 +111,13 @@ export async function createStore(pool) {
     async referralCount(referrerKey) {
       const r = await pool.query('SELECT COUNT(*)::int AS n FROM referrals WHERE referrer_key = $1', [referrerKey]);
       return Number(r.rows[0].n);
+    },
+    async addStory(platform, externalUserId, objectKey, contentType) {
+      await pool.query('INSERT INTO photo_stories(platform, external_user_id, object_key, content_type) VALUES ($1,$2,$3,$4)', [platform, externalUserId, objectKey, contentType]);
+    },
+    async getStories(limit = 30) {
+      const r = await pool.query('SELECT id, object_key AS "objectKey", content_type AS "contentType", created_at AS "createdAt" FROM photo_stories ORDER BY created_at DESC LIMIT $1', [limit]);
+      return r.rows;
     },
     async add(identityKey, cellIndex, color, platform = 'web', externalUserId = null, referrerKey = null) {
       const client = await pool.connect();
@@ -155,6 +185,59 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
       if (req.method === 'GET' && url.pathname === '/api/healthz') {
         await store.health();
         return send(res, 200, { ok: true, database: 'connected' });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/story') {
+        const stories = await store.getStories(30);
+        const client = await getS3();
+        const { GetObjectCommand } = await import('@aws-sdk/client-s3');
+        const { getSignedUrl } = await import('@aws-sdk/s3-request-presigner');
+        const items = await Promise.all(stories.map(async item => ({
+          id: item.id, contentType: item.contentType, createdAt: item.createdAt,
+          url: await getSignedUrl(client, new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: item.objectKey }), { expiresIn: 3600 })
+        })));
+        return send(res, 200, { stories: items });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/telegram/webhook') {
+        const token = process.env.TELEGRAM_BOT_TOKEN, secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+        if (!token || !secret) return send(res, 503, { error: 'Telegram integration is not configured.' });
+        if (req.headers['x-telegram-bot-api-secret-token'] !== secret) return send(res, 403, { error: 'Forbidden' });
+        const update = await body(req), message = update.message || update.channel_post, photos = message?.photo;
+        if (photos?.length) {
+          const photo = photos[photos.length - 1];
+          const fileResponse = await fetch('https://api.telegram.org/bot' + token + '/getFile?file_id=' + encodeURIComponent(photo.file_id));
+          if (!fileResponse.ok) throw new Error('Telegram file lookup failed.');
+          const fileData = await fileResponse.json();
+          const download = await fetch('https://api.telegram.org/file/bot' + token + '/' + fileData.result.file_path);
+          if (!download.ok) throw new Error('Telegram photo download failed.');
+          const contentType = (download.headers.get('content-type') || 'image/jpeg').split(';')[0];
+          const objectKey = await savePhoto(Buffer.from(await download.arrayBuffer()), contentType);
+          await store.addStory('telegram', String(message.from?.id || ''), objectKey, contentType);
+          await fetch('https://api.telegram.org/bot' + token + '/sendMessage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: message.chat.id, text: 'Фото добавлено в общую цифровую историю ❤️' }) });
+        }
+        return send(res, 200, { ok: true });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/vk/callback') {
+        const input = await body(req);
+        if (input.type === 'confirmation') {
+          if (!process.env.VK_CONFIRMATION_CODE) return send(res, 503, 'VK integration is not configured.', 'text/plain; charset=utf-8');
+          return send(res, 200, process.env.VK_CONFIRMATION_CODE, 'text/plain; charset=utf-8');
+        }
+        if (!process.env.VK_GROUP_TOKEN || !process.env.VK_CALLBACK_SECRET) return send(res, 503, 'VK integration is not configured.', 'text/plain; charset=utf-8');
+        if (input.secret !== process.env.VK_CALLBACK_SECRET) return send(res, 403, 'Forbidden', 'text/plain; charset=utf-8');
+        if (input.type === 'message_new') {
+          const message = input.object?.message || input.object;
+          const attachment = message?.attachments?.find(item => item.type === 'photo');
+          const sizes = attachment?.photo?.sizes || [];
+          const best = sizes.sort((a,b) => (b.width*b.height)-(a.width*a.height))[0];
+          if (best?.url) {
+            const download = await fetch(best.url);
+            if (!download.ok) throw new Error('VK photo download failed.');
+            const contentType = (download.headers.get('content-type') || 'image/jpeg').split(';')[0];
+            const objectKey = await savePhoto(Buffer.from(await download.arrayBuffer()), contentType);
+            await store.addStory('vk', String(message.from_id || message.peer_id || ''), objectKey, contentType);
+          }
+        }
+        return send(res, 200, 'ok', 'text/plain; charset=utf-8');
       }
       if (req.method === 'GET' && url.pathname === '/api/heart') {
         const [participants, cells] = await Promise.all([store.count(), store.aggregate()]);
