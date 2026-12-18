@@ -59,6 +59,15 @@ async function contribute(cellIndex){
   }catch(e){hintEl.textContent='Выбери ячейку, чтобы оставить свой цвет';toast(e.message||'Ошибка соединения. Попробуй ещё раз.');}
 }
 document.querySelectorAll('.swatch').forEach(button=>button.addEventListener('click',()=>{selectedColor=button.dataset.color;document.querySelectorAll('.swatch').forEach(b=>b.classList.toggle('active',b===button));}));
+const inviteButton=document.querySelector('#invite');
+inviteButton.addEventListener('click',async()=>{
+  const shareData={title:'Зажги свой пиксель',text:'Оставь свой цвет в общем сердце. Вместе мы создаём одно большое сердце.',url:location.href};
+  try{
+    if(navigator.share){await navigator.share(shareData);return;}
+    if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(location.href);toast('Ссылка скопирована. Отправь её друзьям!');return;}
+    const field=document.createElement('textarea');field.value=location.href;field.setAttribute('readonly','');field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();const copied=document.execCommand('copy');field.remove();toast(copied?'Ссылка скопирована. Отправь её друзьям!':'Не удалось скопировать ссылку.');
+  }catch(error){if(error?.name!=='AbortError')toast('Не удалось поделиться ссылкой.');}
+});
 contributed=localStorage.getItem('pixel-heart-contributed')==='1';
 if(contributed)hintEl.textContent='Твой вклад уже хранится в сердце';
 buildHeart();refresh();setInterval(refresh,15000);
