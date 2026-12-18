@@ -5,6 +5,30 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 
+const HEART_COLS = 64;
+const HEART_ROWS = 41;
+function insideHeart(x, y) {
+  const nx = (x - 320) / 270;
+  const ny = (205 - y) / 185;
+  return Math.pow(nx * nx + ny * ny - 1, 3) - nx * nx * ny * ny * ny <= 0;
+}
+
+export function isValidHeartCell(index) {
+  if (!Number.isSafeInteger(index) || index < 0 || index >= HEART_COLS * HEART_ROWS) return false;
+  const col = index % HEART_COLS;
+  const row = Math.floor(index / HEART_COLS);
+  return insideHeart(10 + col * 10, 10 + row * 10);
+}
+
+export function getValidHeartCellIndices() {
+  const indices = [];
+  for (let index = 0; index < HEART_COLS * HEART_ROWS; index++) {
+    if (isValidHeartCell(index)) indices.push(index);
+  }
+  return indices;
+}
+
+
 export async function createPool(connectionString = process.env.DATABASE_URL) {
   if (!connectionString) throw new Error('DATABASE_URL не задан.');
   const { Pool } = await import('pg');
@@ -70,7 +94,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
         const cellIndex = Number(input.cellIndex);
         const color = String(input.color || '').toLowerCase();
         if (!/^[a-f0-9-]{16,80}$/i.test(viewerId)) return send(res, 400, { error: 'Некорректный идентификатор участника.' });
-        if (!Number.isSafeInteger(cellIndex) || cellIndex < 0 || cellIndex >= 2624) return send(res, 400, { error: 'Выбери ячейку внутри сердца.' });
+        if (!isValidHeartCell(cellIndex)) return send(res, 400, { error: 'Выбери ячейку внутри сердца.' });
         if (!/^#[0-9a-f]{6}$/.test(color)) return send(res, 400, { error: 'Выбери цвет.' });
         try { await store.add('web:' + viewerId, cellIndex, color, 'web', viewerId); }
         catch (error) {
