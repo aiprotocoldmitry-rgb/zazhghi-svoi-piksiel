@@ -18,7 +18,7 @@ function getViewerId(){
   return id;
 }
 function insideHeart(x,y){
-  const nx = (x - 320) / 270;
+  const nx = (x - 320) / 210;
   const ny = (205 - y) / 185;
   return Math.pow(nx*nx + ny*ny - 1,3) - nx*nx*ny*ny*ny <= 0;
 }
@@ -30,7 +30,7 @@ function buildHeart(){
     const index = row*COLS+col;
     centers.push({index,x:x+CELL/2,y:y+CELL/2});
     const rect = document.createElementNS(NS,'rect');
-    rect.setAttribute('x',x);rect.setAttribute('y',y);rect.setAttribute('width',CELL-1);rect.setAttribute('height',CELL-1);rect.setAttribute('rx','2');rect.setAttribute('class','cell');rect.dataset.index=index;rect.setAttribute('fill','#65394f');rect.setAttribute('tabindex','0');rect.setAttribute('role','button');rect.setAttribute('aria-label',`Ячейка ${index+1}`);
+    rect.setAttribute('x',x);rect.setAttribute('y',y);rect.setAttribute('width',CELL-1);rect.setAttribute('height',CELL-1);rect.setAttribute('rx','2');rect.setAttribute('class','cell');rect.dataset.index=index;rect.setAttribute('fill','#160d16');rect.setAttribute('tabindex','0');rect.setAttribute('role','button');rect.setAttribute('aria-label',`Ячейка ${index+1}`);
     rect.addEventListener('click',()=>contribute(index));
     rect.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();contribute(index)}});
     frag.append(rect);
