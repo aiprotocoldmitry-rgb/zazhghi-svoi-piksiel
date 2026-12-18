@@ -130,7 +130,7 @@ async function contribute(cellIndex){
     contributed=true;localStorage.setItem('pixel-heart-contributed','1');pendingReferrerId='';localStorage.removeItem('pixel-heart-pending-referrer');hintEl.textContent='Ты стал частью общего сердца. Спасибо!';toast('Твой цвет теперь в общем сердце ❤️');await refresh();
   }catch(e){hintEl.textContent='Выбери ячейку, чтобы оставить свой цвет';toast(e.message||'Ошибка соединения. Попробуй ещё раз.');}
 }
-document.querySelectorAll('.swatch').forEach(button=>button.addEventListener('click',()=>{selectedColor=button.dataset.color;document.querySelectorAll('.swatch').forEach(b=>b.classList.toggle('active',b===button));if(participationStarted)hintEl.textContent='Цвет выбран. Коснись свободного пикселя сердца.';}));
+document.querySelectorAll('.swatch').forEach(button=>button.addEventListener('click',()=>{selectedColor=button.dataset.color;document.querySelectorAll('.swatch').forEach(b=>b.classList.toggle('active',b===button));if(participationStarted){hintEl.textContent='Цвет выбран. Коснись свободного пикселя сердца.';svg.scrollIntoView({behavior:'smooth',block:'center'});}}));
 const participateButton=document.querySelector('#participate');
 participateButton.addEventListener('click',()=>{
   if(checkingContributionStatus){toast('Проверяем твой вклад…');return;}
