@@ -30,13 +30,14 @@
 | `VK_CONFIRMATION_CODE` | строка подтверждения Callback API из настроек сообщества |
 
 После добавления переменных:
-- Telegram webhook: `https://pixel-heart-web-production.up.railway.app/api/telegram/webhook`; передать тот же `TELEGRAM_WEBHOOK_SECRET` как `secret_token` при вызове Bot API `setWebhook`.
-- VK Callback API: `https://pixel-heart-web-production.up.railway.app/api/vk/callback`; установить тот же `VK_CALLBACK_SECRET` и выданный VK `VK_CONFIRMATION_CODE`. Для отправки ответов токен сообщества должен иметь право на сообщения.
+После добавления Telegram-переменных приложение автоматически зарегистрирует webhook и команды при следующем запуске Railway. URL Telegram webhook: `https://pixel-heart-web-production.up.railway.app/api/telegram/webhook`.
+
+Для VK вручную настрой Callback API на URL `https://pixel-heart-web-production.up.railway.app/api/vk/callback`, укажи тот же `VK_CALLBACK_SECRET` и выданный VK `VK_CONFIRMATION_CODE`. Для отправки ответов токен сообщества должен иметь право на сообщения.
 - Команды ботов: `/start`, `/participate`, `/link`, `/invite`. Фото принимаются после того, как аккаунт уже зажёг пиксель.
 
 ## Ограничения и честный статус
 
-- Вместимость исходного задания — 100 участников, а не 1 368. После заполнения новых участников сервер не принимает.
+- Вместимость исходного задания — 100 участников. После заполнения новых участников сервер не принимает.
 - Для веб-участия требуется привязать Telegram или VK. Одна лишь анонимная браузерная cookie не может достоверно определить человека после очистки браузера.
 - Сами обработчики Telegram/VK находятся в приложении, но фактическое подключение ботов зависит от токенов и настроек BotFather/VK. Если переменные не добавлены, `GET /api/integrations` покажет отключённый канал, а webhook вернёт 503.
 - Целевой нагрузочный тест под большое количество одновременных посетителей отдельно не проводился. Автоматические тесты проверяют распределение ячеек, параллельные запросы, миграцию, ограничения и загрузку изображений.
