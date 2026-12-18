@@ -171,7 +171,7 @@ async function contribute(){
     await ensureSession();
     const r=await fetch('/api/contribute',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({color:selectedColor,referrerToken:pendingReferrerId})});
     const result=await r.json();
-    if(!r.ok){if(r.status===409&&!result.full&&result.code!=='CELL_TAKEN'){contributed=true;localStorage.setItem('pixel-heart-contributed','1');participateButton.disabled=true;participateButton.textContent='Ты уже участвуешь';}if(result.full||result.code==='CELL_TAKEN'){await refresh();}throw new Error(result.error||'Не удалось сохранить вклад.');}
+    if(!r.ok){if(r.status===409&&!result.full&&result.code!=='CELL_TAKEN'){contributed=true;localStorage.setItem('pixel-heart-contributed','1');updateStoryUploadVisibility();participateButton.disabled=true;participateButton.textContent='Ты уже участвуешь';}if(result.full||result.code==='CELL_TAKEN'){await refresh();}throw new Error(result.error||'Не удалось сохранить вклад.');}
     contributed=true;localStorage.setItem('pixel-heart-contributed','1');updateStoryUploadVisibility();participateButton.disabled=true;participateButton.textContent='Ты уже участвуешь';pendingReferrerId='';localStorage.removeItem('pixel-heart-pending-referrer');hintEl.textContent='Ты стал частью общего сердца. Спасибо!';toast('Твой цвет теперь в общем сердце ❤️');await refresh();
   }catch(e){hintEl.textContent='Выбери цвет, чтобы зажечь свой пиксель';toast(e.message||'Ошибка соединения. Попробуй ещё раз.');}
   finally{submittingContribution=false;document.querySelectorAll('.swatch').forEach(button=>button.disabled=contributed||heartFull);}
