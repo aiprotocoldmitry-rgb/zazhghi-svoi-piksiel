@@ -18,3 +18,14 @@
 
 .cell-facet{fill:#fff;fill-opacity:.07;stroke:#fff;stroke-opacity:.12;stroke-width:.45;pointer-events:none}.ribbon{stroke-dasharray:18 11;animation:ribbonFlow 12s linear infinite}@keyframes ribbonFlow{to{stroke-dashoffset:-290}}
 @media(prefers-reduced-motion:reduce){.ticker-track,.ribbon,#heart.lit{animation:none!important}}
+
+
+.story-upload{display:grid;grid-template-columns:1fr;gap:9px;margin-top:14px;padding:13px;border:1px solid #ffffff18;border-radius:12px;background:#ffffff06}
+.story-upload[hidden],.story-upload-hint[hidden]{display:none}
+.story-upload label{font-size:11px;color:#d9cbd5}
+.story-upload input{width:100%;min-width:0;color:#bfb5bf;font:11px inherit}
+.story-upload input::file-selector-button{margin-right:9px;padding:8px 10px;border:1px solid #ffffff25;border-radius:8px;background:#ffffff0b;color:#f5e8ef;font:inherit;cursor:pointer}
+.story-upload button{width:100%;padding:11px 14px;border:1px solid #ff6b9166;border-radius:9px;background:#ff3b701c;color:#ffe7ef;font:600 12px inherit;cursor:pointer}
+.story-upload button:disabled{opacity:.55;cursor:wait}
+.story-upload-status,.story-upload-hint{margin:0;color:#8f8993;font-size:10px;line-height:1.45}
+.story-upload-status:not(:empty){color:#d8b8c5}
