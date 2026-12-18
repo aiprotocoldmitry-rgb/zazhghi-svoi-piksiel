@@ -468,6 +468,12 @@ function telegramColorKeyboard() {
   ];
   return { inline_keyboard: colors.map(([label,color]) => [{ text: label, callback_data: 'color:' + color }]) };
 }
+function vkStartKeyboard() {
+  return JSON.stringify({ one_time: true, buttons: [[
+    { action: { type: 'text', label: 'Участвовать', payload: JSON.stringify({ action: 'participate' }) }, color: 'positive' },
+    { action: { type: 'text', label: 'Связать аккаунт', payload: JSON.stringify({ action: 'link' }) }, color: 'secondary' }
+  ]] });
+}
 function vkColorKeyboard() {
   const colors = [
     ['Рубин','#ff3b70','negative'],['Янтарь','#ff8a3d','positive'],['Золото','#ffd447','secondary'],
@@ -708,6 +714,12 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
             if (payload?.color) {
               const result = await botContribute(store, 'vk', externalId, payload.color);
               await vkSendMessage(peerId, result.ok ? 'Твой цвет теперь в общем сердце ❤️ Уже зажгли: ' + result.participants + ' из 100.' : result.message);
+            } else if (payload?.action === 'participate') {
+              if (await store.hasContributed(identity)) await vkSendMessage(peerId, 'Твой пиксель уже горит. Второй раз участвовать нельзя ❤️');
+              else await vkSendMessage(peerId, 'Выбери цвет — он сразу зажжёт один свободный пиксель:', vkColorKeyboard());
+            } else if (payload?.action === 'link') {
+              const code = await store.createLinkCode(identity);
+              await vkSendMessage(peerId, 'Код для связи с сайтом: ' + code + '\nВведи его на сайте в разделе «Связать аккаунты». Код действует десять минут.');
             } else if (command === '/link' && argument) {
               try {
                 await store.linkExternalAccount(argument, 'vk', externalId);
@@ -726,8 +738,10 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
               }
               if (await store.hasContributed(identity)) {
                 await vkSendMessage(peerId, 'Твой пиксель уже горит. Второй раз участвовать нельзя ❤️');
+              } else if (command === '/participate' || /^участвовать$/i.test(textValue)) {
+                await vkSendMessage(peerId, 'Выбери цвет — он сразу зажжёт один свободный пиксель:', vkColorKeyboard());
               } else {
-                await vkSendMessage(peerId, 'Одно сердце — много людей. Выбери «Участвовать», затем цвет. Команды: /link — связать аккаунты, /invite — пригласить друга.', vkColorKeyboard());
+                await vkSendMessage(peerId, 'Одно сердце — много людей. Нажми «Участвовать», затем выбери цвет. Команды: /link — связать аккаунты, /invite — пригласить друга.', vkStartKeyboard());
               }
             } else {
               await vkSendMessage(peerId, 'Команды: /participate — зажечь пиксель, /link — связать аккаунты, /invite — пригласить друга. После участия отправь фото сердца в этот чат.');
