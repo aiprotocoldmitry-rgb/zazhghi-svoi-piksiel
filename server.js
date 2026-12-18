@@ -206,7 +206,7 @@ export async function createStore(pool) {
     },
     async createLinkCode(identityKey) {
       const canonical = await this.resolveIdentity(identityKey);
-      const code = randomBytes(5).toString('hex').toUpperCase();
+      const code = randomBytes(12).toString('hex').toUpperCase();
       const codeHash = createHash('sha256').update(code).digest('hex');
       await pool.query('DELETE FROM link_codes WHERE expires_at < NOW() OR used_at < NOW() - INTERVAL \'1 day\'');
       await pool.query("INSERT INTO link_codes(code_hash, identity_key, expires_at) VALUES ($1,$2,NOW() + INTERVAL '10 minutes')", [codeHash, canonical]);
@@ -246,22 +246,38 @@ export async function createStore(pool) {
           throw error;
         }
         if (owner !== external) {
-          const [ownerContribution, externalContribution] = await Promise.all([
-            client.query('SELECT id FROM contributions WHERE identity_key = $1 LIMIT 1', [owner]),
-            client.query('SELECT id FROM contributions WHERE identity_key = $1 LIMIT 1', [external])
-          ]);
-          if (ownerContribution.rowCount && externalContribution.rowCount) {
-            const error = new Error('Оба аккаунта уже зажгли отдельные пиксели. Объединить их без потери вклада нельзя.');
-            error.code = 'BOTH_ACCOUNTS_CONTRIBUTED';
-            throw error;
-          }
-          const canonical = ownerContribution.rowCount ? owner : externalContribution.rowCount ? external : owner;
+          const existingContributions = await client.query(
+            'SELECT id, identity_key FROM contributions WHERE identity_key = ANY($1::text[]) ORDER BY created_at, id FOR UPDATE',
+            [[owner, external]]
+          );
+          const canonical = existingContributions.rows[0]?.identity_key || owner;
           const oldKeys = [...new Set([ownerRaw, owner, externalAlias, external])].filter(key => key !== canonical);
+          if (existingContributions.rowCount > 1) {
+            const duplicateIds = existingContributions.rows.slice(1).map(row => row.id);
+            await client.query('DELETE FROM contributions WHERE id = ANY($1::bigint[])', [duplicateIds]);
+          }
           await client.query('UPDATE contributions SET identity_key = $1 WHERE identity_key = ANY($2::text[])', [canonical, oldKeys]);
           await client.query('UPDATE referral_tokens SET referrer_key = $1 WHERE referrer_key = ANY($2::text[])', [canonical, oldKeys]);
           await client.query('UPDATE referrals SET referrer_key = $1 WHERE referrer_key = ANY($2::text[])', [canonical, oldKeys]);
+          await client.query(`
+            WITH ranked AS (
+              SELECT id, ROW_NUMBER() OVER (
+                PARTITION BY CASE WHEN invited_key = ANY($2::text[]) THEN $1 ELSE invited_key END
+                ORDER BY created_at, id
+              ) AS position
+              FROM referrals
+              WHERE invited_key = ANY($2::text[]) OR invited_key = $1
+            )
+            DELETE FROM referrals WHERE id IN (SELECT id FROM ranked WHERE position > 1)
+          `, [canonical, oldKeys]);
           await client.query('UPDATE referrals SET invited_key = $1 WHERE invited_key = ANY($2::text[])', [canonical, oldKeys]);
-          await client.query('UPDATE pending_referrals SET identity_key = $1 WHERE identity_key = ANY($2::text[])', [canonical, oldKeys]);
+          await client.query(`
+            INSERT INTO pending_referrals(identity_key, token_hash)
+            SELECT $1, token_hash FROM pending_referrals
+            WHERE identity_key = ANY($2::text[]) ORDER BY created_at DESC LIMIT 1
+            ON CONFLICT(identity_key) DO NOTHING
+          `, [canonical, oldKeys]);
+          await client.query('DELETE FROM pending_referrals WHERE identity_key = ANY($1::text[])', [oldKeys]);
           await client.query('UPDATE link_codes SET identity_key = $1 WHERE identity_key = ANY($2::text[])', [canonical, oldKeys]);
           await client.query('UPDATE identity_aliases SET identity_key = $1 WHERE identity_key = ANY($2::text[]) OR alias_key = ANY($2::text[])', [canonical, oldKeys]);
           await client.query('INSERT INTO identity_aliases(alias_key, identity_key) VALUES ($1,$2),($3,$2) ON CONFLICT(alias_key) DO UPDATE SET identity_key = EXCLUDED.identity_key', [ownerRaw, canonical, externalAlias, canonical]);
@@ -499,7 +515,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
           await store.linkExternalAccount(input.code, 'web', sessionId);
           return send(res, 200, { ok: true });
         } catch (error) {
-          if (error?.code === 'INVALID_LINK_CODE' || error?.code === 'BOTH_ACCOUNTS_CONTRIBUTED') return send(res, 409, { error: error.message });
+          if (error?.code === 'INVALID_LINK_CODE' || error?.code === 'BOTH_ACCOUNTS_CONTRIBUTED' || error?.code === 'ACCOUNT_ALREADY_LINKED') return send(res, 409, { error: error.message });
           throw error;
         }
       }
