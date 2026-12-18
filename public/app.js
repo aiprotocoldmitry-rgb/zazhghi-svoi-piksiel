@@ -40,13 +40,14 @@ function buildHeart(){
       rect.setAttribute('height',CELL-2);
       rect.setAttribute('rx','4');
       rect.setAttribute('class','cell');
-      rect.dataset.index=index;
+      const cellIndex = index;
+      rect.dataset.index=cellIndex;
       rect.setAttribute('fill','#160d16');
       rect.setAttribute('tabindex','0');
       rect.setAttribute('role','button');
-      rect.setAttribute('aria-label',`Пиксель ${index+1} из 100`);
-      rect.addEventListener('click',()=>contribute(index));
-      rect.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();contribute(index)}});
+      rect.setAttribute('aria-label',`Пиксель ${cellIndex+1} из 100`);
+      rect.addEventListener('click',()=>contribute(cellIndex));
+      rect.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();contribute(cellIndex)}});
       frag.append(rect);
       index++;
     }
@@ -55,6 +56,7 @@ function buildHeart(){
   svg.setAttribute('preserveAspectRatio','xMidYMid meet');
   const ribbon = document.createElementNS(NS,'path');
   ribbon.setAttribute('class','ribbon');
+  ribbon.setAttribute('d','M 3 130 C 50 42, 98 206, 154 126 S 258 66, 309 130');
   const ribbonMotion = document.createElementNS(NS,'animate');
   ribbonMotion.setAttribute('attributeName','d');
   ribbonMotion.setAttribute('dur','16s');
