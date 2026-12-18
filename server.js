@@ -653,7 +653,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
           } else if (data.startsWith('color:')) {
             const result = await botContribute(store, 'telegram', externalId, data.slice(6));
             await telegramCall(token, 'answerCallbackQuery', { callback_query_id: query.id, text: result.ok ? 'Пиксель зажжён!' : result.message, show_alert: !result.ok });
-            if (result.ok) await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Твой цвет теперь в общем сердце ❤️\nУже зажгли: ' + result.participants + ' из 100.' });
+            if (result.ok) await telegramCall(token, 'sendMessage', { chat_id: chatId, text: 'Твой цвет теперь в общем сердце ❤️\nУже зажгли: ' + result.participants + ' из 100.\nПосле встречи отправь фото гуашевого сердечка в этот чат.' });
           }
           await telegramCall(token, 'answerCallbackQuery', { callback_query_id: query.id }).catch(() => {});
           return send(res, 200, { ok: true });
@@ -789,7 +789,7 @@ export function createAppServer({ store, port = Number(process.env.PORT || 3000)
           const payload = event.payload || {};
           if (userId && payload.color) {
             const result = await botContribute(store, 'vk', userId, payload.color);
-            await vkSendMessage(event.peer_id || userId, result.ok ? 'Твой цвет теперь в общем сердце ❤️ Уже зажгли: ' + result.participants + ' из 100.' : result.message);
+            await vkSendMessage(event.peer_id || userId, result.ok ? 'Твой цвет теперь в общем сердце ❤️ Уже зажгли: ' + result.participants + ' из 100. После встречи отправь фото гуашевого сердечка в этот чат.' : result.message);
           }
           if (userId && payload.action === 'participate') await vkSendMessage(event.peer_id || userId, 'Выбери цвет:', vkColorKeyboard());
         }
