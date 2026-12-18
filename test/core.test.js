@@ -22,7 +22,7 @@ function memoryStore() {
       const occupied = new Set([...rows.values()].map(row => row.cellIndex));
       const cellIndex = Array.from({ length: CAPACITY }, (_, i) => i).find(i => !occupied.has(i));
       rows.set(key, { cellIndex, color });
-      if (referrerKey && referrerKey !== key && !referrals.has(key)) referrals.set(key, referrerKey);
+      if (referrerKey && referrerKey !== key && rows.has(referrerKey) && !referrals.has(key)) referrals.set(key, referrerKey);
       return cellIndex;
     }
   };
@@ -44,7 +44,12 @@ async function contribute(base, viewerId, color = '#ff3b70', cookieOverride = nu
   return fetch(base + '/api/contribute', { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ viewerId, color, referrerId }) });
 }
 
-test('the heart exposes exactly 1,368 valid pixel indices', () => {
+async function referralCount(base, viewerId) {
+  const cookie = sessionCookies.get(base + viewerId);
+  const response = await fetch(base + '/api/referral-count', { headers: cookie ? { cookie } : {} });
+  return response.json();
+}
+\ntest('the heart exposes exactly 1,368 valid pixel indices', () => {
   const indices = getValidHeartCellIndices();
   assert.equal(indices.length, CAPACITY);
   assert.equal(new Set(indices).size, CAPACITY);
@@ -87,24 +92,24 @@ test('an HttpOnly session cookie prevents a second contribution after the local 
 test('a referral is counted only after the invited visitor contributes successfully', async () => withServer(async base => {
   const referrerId = '00000000000000000000000000000021';
   const invitedId = '00000000000000000000000000000022';
+  const referrerContribution = await contribute(base, referrerId);
+  assert.equal(referrerContribution.status, 201);
+
   const early = await fetch(base + '/api/referral', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ viewerId: invitedId, referrerId })
   });
   assert.equal(early.status, 410);
-  const before = await (await fetch(base + '/api/referral-count?viewerId=' + referrerId)).json();
-  assert.equal(before.referrals, 0);
+  assert.equal((await referralCount(base, referrerId)).referrals, 0);
 
   const contribution = await contribute(base, invitedId, '#ff3b70', null, referrerId);
   assert.equal(contribution.status, 201);
-  const after = await (await fetch(base + '/api/referral-count?viewerId=' + referrerId)).json();
-  assert.equal(after.referrals, 1);
+  assert.equal((await referralCount(base, referrerId)).referrals, 1);
 
   const duplicate = await contribute(base, invitedId, '#ff3b70', null, referrerId);
   assert.equal(duplicate.status, 409);
-  const unchanged = await (await fetch(base + '/api/referral-count?viewerId=' + referrerId)).json();
-  assert.equal(unchanged.referrals, 1);
+  assert.equal((await referralCount(base, referrerId)).referrals, 1);
 }));
 
 test('a browser identity can contribute only once', async () => withServer(async base => {
