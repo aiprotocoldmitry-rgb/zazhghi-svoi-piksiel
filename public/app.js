@@ -122,7 +122,7 @@ function render(data){
     const items=groups.get(Number(cell.dataset.index));
     cell.dataset.occupied=items?'1':'0';
     cell.setAttribute('aria-disabled',items?'true':'false');
-    cell.style.cursor=items?'not-allowed':'pointer';
+    cell.style.cursor='default';
     if(items){cell.setAttribute('fill',blend(items));cell.style.filter='drop-shadow(0 0 2px '+blend(items)+')';cell.style.opacity='1'}
   });
 }
