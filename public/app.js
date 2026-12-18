@@ -11,7 +11,7 @@ const COLS = 64, ROWS = 41, CELL = 10, HEART_CAPACITY = 1368;
 function insideHeart(x,y){
   const nx=(x-320)/210;
   const ny=(205-y)/185;
-  return Math.pow(nx*nx+ny*ny-1,3)-nx*nx*ny*ny*ny<=0;
+  return Math.pow(nx*nx+ny*ny-1,3)-nx*nx*ny*ny*ny<=0.00014;
 }
 let selectedColor = '#ff3b70';
 let contributed = false;
@@ -136,7 +136,7 @@ async function refreshStory(){
 async function refresh(){try{const r=await fetch('/api/heart');if(!r.ok)throw new Error();render(await r.json());statusEl.textContent='Сердце онлайн';await refreshRecent();await refreshStory();}catch{statusEl.textContent='Нет связи с сервером';}}
 async function contribute(){
   if(!participationStarted){toast('Сначала нажми «Участвовать».');return;}
-  if(heartFull){toast('Все сто пикселей уже зажжены.');return;}
+  if(heartFull){toast('Все пиксели уже зажжены.');return;}
   if(submittingContribution){return;}
   if(checkingContributionStatus){toast('Проверяем твой вклад…');return;}
   if(contributed){toast('Твой вклад уже здесь ❤️');return;}
@@ -156,7 +156,7 @@ const participateButton=document.querySelector('#participate');
 participateButton.addEventListener('click',()=>{
   if(checkingContributionStatus){toast('Проверяем твой вклад…');return;}
   if(contributed){toast('Твой вклад уже в сердце ❤️');return;}
-  if(heartFull){toast('Все сто пикселей уже зажжены.');return;}
+  if(heartFull){toast('Все пиксели уже зажжены.');return;}
   participationStarted=true;
   participateButton.textContent='Выбери цвет';
   participateButton.setAttribute('aria-pressed','true');
