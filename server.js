@@ -57,7 +57,7 @@ export async function createStore(pool) {
     CREATE INDEX IF NOT EXISTS idx_contributions_platform_user ON contributions(platform, external_user_id);
   `);
   await pool.query(`
-    DO $
+    DO $migration$
     BEGIN
       IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_check') THEN
         ALTER TABLE contributions DROP CONSTRAINT contributions_cell_index_check;
@@ -65,7 +65,7 @@ export async function createStore(pool) {
       IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'contributions_cell_index_range_v2') THEN
         ALTER TABLE contributions ADD CONSTRAINT contributions_cell_index_range_v2 CHECK (cell_index >= 0 AND cell_index < 3008);
       END IF;
-    END $;
+    END; $migration$;
   `);
   return {
     async health() { await pool.query('SELECT 1'); },
