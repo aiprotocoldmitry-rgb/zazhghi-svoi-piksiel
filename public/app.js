@@ -28,7 +28,7 @@ function buildHeart(){
     const index = row*COLS+col;
     centers.push({index,x:x+CELL/2,y:y+CELL/2});
     const rect = document.createElementNS(NS,'rect');
-    rect.setAttribute('x',x);rect.setAttribute('y',y);rect.setAttribute('width',CELL-1);rect.setAttribute('height',CELL-1);rect.setAttribute('rx','2');rect.setAttribute('class','cell');rect.dataset.index=index;rect.setAttribute('fill','#211923');rect.setAttribute('tabindex','0');rect.setAttribute('role','button');rect.setAttribute('aria-label',`Ячейка ${index+1}`);
+    rect.setAttribute('x',x);rect.setAttribute('y',y);rect.setAttribute('width',CELL-1);rect.setAttribute('height',CELL-1);rect.setAttribute('rx','2');rect.setAttribute('class','cell');rect.dataset.index=index;rect.setAttribute('fill','#65394f');rect.setAttribute('tabindex','0');rect.setAttribute('role','button');rect.setAttribute('aria-label',`Ячейка ${index+1}`);
     rect.addEventListener('click',()=>contribute(index));
     rect.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();contribute(index)}});
     frag.append(rect);
@@ -37,7 +37,7 @@ function buildHeart(){
 }
 function toast(message){toastEl.textContent=message;toastEl.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>toastEl.classList.remove('show'),3000)}
 function blend(hexes){
-  if(!hexes.length)return '#211923';
+  if(!hexes.length)return '#65394f';
   const sums=[0,0,0];let total=0;
   for(const item of hexes){const c=item.color;const n=item.count;total+=n;for(let i=0;i<3;i++)sums[i]+=parseInt(c.slice(1+i*2,3+i*2),16)*n;}
   return '#'+sums.map(v=>Math.round(v/total).toString(16).padStart(2,'0')).join('');
