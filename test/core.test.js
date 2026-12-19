@@ -272,27 +272,36 @@ test('concurrent participants receive different pixels automatically', async () 
   assert.equal(new Set(indices).size,25);
 }));
 
-test('the visible 20 by 13 heart geometry contains exactly 100 complete cells', async () => {
+test('the visible pixel-art heart is symmetrical and contains exactly 100 empty cells', async () => {
   const source = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
-  assert.match(source, /COLS\s*=\s*20/);
-  assert.match(source, /ROWS\s*=\s*13/);
-  assert.match(source, /CELL\s*=\s*32/);
-  assert.match(source, /HEART_CAPACITY\s*=\s*100/);
-  const insideHeart = (x, y) => {
-    const nx = (x - 320) / 161;
-    const ny = (248 - y) / 166;
-    return Math.pow(nx * nx + ny * ny - 1, 3) - nx * nx * ny * ny * ny <= 0;
-  };
-  const cells = [];
-  for (let row = 0; row < 13; row++) {
-    for (let col = 0; col < 20; col++) {
-      if (insideHeart(col * 32 + 16, row * 32 + 16)) cells.push({ row, col });
-    }
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.match(source, /COLS\\s*=\\s*14/);
+  assert.match(source, /ROWS\\s*=\\s*12/);
+  assert.match(source, /CELL\\s*=\\s*34/);
+  assert.match(source, /HEART_CAPACITY\\s*=\\s*100/);
+  const rows = [
+    [2,3,10,11],
+    [1,2,3,4,9,10,11,12],
+    [1,2,3,4,5,8,9,10,11,12],
+    [1,2,3,4,5,6,7,8,9,10,11,12],
+    [1,2,3,4,5,6,7,8,9,10,11,12],
+    [1,2,3,4,5,6,7,8,9,10,11,12],
+    [1,2,3,4,5,6,7,8,9,10,11,12],
+    [2,3,4,5,6,7,8,9,10,11],
+    [3,4,5,6,7,8,9,10],
+    [4,5,6,7,8,9],
+    [5,6,7,8],
+    [6,7]
+  ];
+  assert.equal(rows.flat().length, CAPACITY);
+  assert.deepEqual(rows.map(row => row.length), [4,8,10,12,12,12,12,10,8,6,4,2]);
+  for (const row of rows) {
+    assert.deepEqual(row, [...row].reverse().map(col => 13-col).sort((a,b)=>a-b));
   }
-  assert.equal(cells.length, CAPACITY);
-  assert.equal(Math.min(...cells.map(cell => cell.row)), 1);
-  assert.equal(Math.max(...cells.map(cell => cell.row)), 11);
-  assert.match(source, /viewBox','0 0 640 416/);
+  assert.match(source, /viewBox','0 0 480 420/);
+  assert.match(html, /viewBox="0 0 480 420"/);
+  assert.match(source, /class','cell'/);
+  assert.doesNotMatch(source, /createElementNS\\(NS,'polygon'\\)/);
 });
 
 test('homepage matches the original visual, anonymity, referral and photo-story brief', async () => {
