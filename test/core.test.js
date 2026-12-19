@@ -272,38 +272,30 @@ test('concurrent participants receive different pixels automatically', async () 
   assert.equal(new Set(indices).size,25);
 }));
 
-test('the visible pixel-art heart is symmetrical and contains exactly 100 empty cells', async () => {
+test('the visible original heart equation produces exactly 100 symmetrical pixels', async () => {
   const source = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.match(source, /COLS\s*=\s*14/);
-  assert.match(source, /ROWS\s*=\s*12/);
-  assert.match(source, /CELL\s*=\s*34/);
+  assert.match(source, /COLS\s*=\s*20/);
+  assert.match(source, /ROWS\s*=\s*13/);
+  assert.match(source, /CELL\s*=\s*32/);
   assert.match(source, /HEART_CAPACITY\s*=\s*100/);
-  const rows = [
-    [2,3,10,11],
-    [1,2,3,4,9,10,11,12],
-    [1,2,3,4,5,8,9,10,11,12],
-    [1,2,3,4,5,6,7,8,9,10,11,12],
-    [1,2,3,4,5,6,7,8,9,10,11,12],
-    [1,2,3,4,5,6,7,8,9,10,11,12],
-    [1,2,3,4,5,6,7,8,9,10,11,12],
-    [2,3,4,5,6,7,8,9,10,11],
-    [3,4,5,6,7,8,9,10],
-    [4,5,6,7,8,9],
-    [5,6,7,8],
-    [6,7]
-  ];
-  assert.equal(rows.flat().length, CAPACITY);
-  assert.deepEqual(rows.map(row => row.length), [4,8,10,12,12,12,12,10,8,6,4,2]);
-  for (const row of rows) {
-    assert.deepEqual(row, [...row].reverse().map(col => 13-col).sort((a,b)=>a-b));
+  assert.match(source, /function insideHeart/);
+  let count = 0;
+  const rows = [];
+  for (let row=0; row<13; row++) {
+    const cols = [];
+    for (let col=0; col<20; col++) {
+      const x=(col*32+16-320)/161, y=(248-(row*32+16))/166;
+      if (Math.pow(x*x+y*y-1,3)-x*x*y*y*y <= 0) { count++; cols.push(col); }
+    }
+    rows.push(cols);
   }
-  assert.match(source, /viewBox','0 0 480 420/);
-  assert.match(html, /viewBox="0 0 480 420"/);
-  assert.match(source, /class','cell'/);
-  assert.doesNotMatch(source, /createElementNS\(NS,'polygon'\)/);
+  assert.equal(count, CAPACITY);
+  assert.deepEqual(rows, [...rows].reverse().map(row => row.map(col => 19-col).sort((a,b)=>a-b)));
+  assert.match(source, /viewBox','0 0 640 416/);
+  assert.match(html, /viewBox="0 0 640 416"/);
+  assert.match(source, /class','cell-facet'/);
 });
-
 test('homepage matches the original visual, anonymity, referral and photo-story brief', async () => {
   const [html, css, app, server] = await Promise.all([
     readFile(new URL('../public/index.html', import.meta.url), 'utf8'),
