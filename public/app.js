@@ -74,8 +74,8 @@ function buildHeart(){
   let index = 0;
   const gridWidth = COLS * CELL;
   const gridHeight = ROWS * CELL;
-  const offsetX = (640 - gridWidth) / 2;
-  const offsetY = (440 - gridHeight) / 2;
+  const offsetX = (480 - gridWidth) / 2;
+  const offsetY = (420 - gridHeight) / 2;
   for(let row=0; row<ROWS; row++){
     for(const col of HEART_ROWS[row]){
       const x = offsetX + col * CELL;
@@ -95,18 +95,18 @@ function buildHeart(){
     }
   }
   if(index!==HEART_CAPACITY)throw new Error('Heart geometry has '+index+' cells; expected '+HEART_CAPACITY+'.');
-  svg.setAttribute('viewBox','0 0 640 440');
-  svg.setAttribute('width','640');
-  svg.setAttribute('height','440');
+  svg.setAttribute('viewBox','0 0 480 420');
+  svg.setAttribute('width','480');
+  svg.setAttribute('height','420');
   svg.setAttribute('preserveAspectRatio','xMidYMid meet');
   const ribbon = document.createElementNS(NS,'path');
   ribbon.setAttribute('class','ribbon');
-  ribbon.setAttribute('d','M 8 220 C 112 90, 210 350, 320 220 S 528 90, 632 220');
+  ribbon.setAttribute('d','M 0 210 C 82 100, 158 320, 240 210 S 398 100, 480 210');
   const ribbonMotion = document.createElementNS(NS,'animate');
   ribbonMotion.setAttribute('attributeName','d');
-  ribbonMotion.setAttribute('dur','16s');
+  ribbonMotion.setAttribute('dur','22s');
   ribbonMotion.setAttribute('repeatCount','indefinite');
-  ribbonMotion.setAttribute('values','M 8 220 C 112 90, 210 350, 320 220 S 528 90, 632 220;M 8 220 C 112 350, 210 90, 320 220 S 528 350, 632 220;M 8 220 C 112 90, 210 350, 320 220 S 528 90, 632 220');
+  ribbonMotion.setAttribute('values','M 0 210 C 82 100, 158 320, 240 210 S 398 100, 480 210;M 0 210 C 82 320, 158 100, 240 210 S 398 320, 480 210;M 0 210 C 82 100, 158 320, 240 210 S 398 100, 480 210');
   ribbon.append(ribbonMotion);
   frag.append(ribbon);
   svg.append(frag);
