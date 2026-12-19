@@ -291,7 +291,7 @@ test('the visible original heart equation produces exactly 100 symmetrical pixel
     rows.push(cols);
   }
   assert.equal(count, CAPACITY);
-  assert.deepEqual(rows, [...rows].reverse().map(row => row.map(col => 19-col).sort((a,b)=>a-b)));
+  for (const row of rows) assert.deepEqual(row, row.map(col => 19-col).sort((a,b)=>a-b));
   assert.match(source, /viewBox','0 0 640 416/);
   assert.match(html, /viewBox="0 0 640 416"/);
   assert.match(source, /class','cell-facet'/);
