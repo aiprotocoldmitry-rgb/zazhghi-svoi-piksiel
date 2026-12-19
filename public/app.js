@@ -17,21 +17,12 @@ const linkAccountButton = document.querySelector('#link-account-apply');
 const linkStatus = document.querySelector('#link-status');
 const botStatus = document.querySelector('#bot-status');
 const NS = 'http://www.w3.org/2000/svg';
-const COLS = 14, ROWS = 12, CELL = 34, HEART_CAPACITY = 100;
-const HEART_ROWS = [
-  [2,3,10,11],
-  [1,2,3,4,9,10,11,12],
-  [1,2,3,4,5,8,9,10,11,12],
-  [1,2,3,4,5,6,7,8,9,10,11,12],
-  [1,2,3,4,5,6,7,8,9,10,11,12],
-  [1,2,3,4,5,6,7,8,9,10,11,12],
-  [1,2,3,4,5,6,7,8,9,10,11,12],
-  [2,3,4,5,6,7,8,9,10,11],
-  [3,4,5,6,7,8,9,10],
-  [4,5,6,7,8,9],
-  [5,6,7,8],
-  [6,7]
-];
+const COLS = 20, ROWS = 13, CELL = 32, HEART_CAPACITY = 100;
+function insideHeart(x,y){
+  const nx=(x-320)/161;
+  const ny=(248-y)/166;
+  return Math.pow(nx*nx+ny*ny-1,3)-nx*nx*ny*ny*ny<=0;
+}
 let selectedColor = '#ff3b70';
 let contributed = false;
 let checkingContributionStatus = true;
@@ -72,42 +63,40 @@ async function getSessionReferralToken(){
 function buildHeart(){
   const frag = document.createDocumentFragment();
   let index = 0;
-  const gridWidth = COLS * CELL;
-  const gridHeight = ROWS * CELL;
-  const offsetX = (480 - gridWidth) / 2;
-  const offsetY = (420 - gridHeight) / 2;
   for(let row=0; row<ROWS; row++){
-    for(const col of HEART_ROWS[row]){
-      const x = offsetX + col * CELL;
-      const y = offsetY + row * CELL;
+    for(let col=0; col<COLS; col++){
+      if(!insideHeart(col*CELL+CELL/2,row*CELL+CELL/2))continue;
       const rect = document.createElementNS(NS,'rect');
-      rect.setAttribute('x',x+1);
-      rect.setAttribute('y',y+1);
-      rect.setAttribute('width',CELL-2);
-      rect.setAttribute('height',CELL-2);
-      rect.setAttribute('rx','1.5');
+      rect.setAttribute('x',col*CELL+1);
+      rect.setAttribute('y',row*CELL+1);
+      rect.setAttribute('width',CELL-1);
+      rect.setAttribute('height',CELL-1);
+      rect.setAttribute('rx','1.4');
       rect.setAttribute('class','cell');
-      const cellIndex = index++;
+      const cellIndex = index;
       rect.dataset.index=cellIndex;
-      rect.setAttribute('fill','#050505');
+      rect.setAttribute('fill','#160d16');
       rect.setAttribute('aria-label',`Пиксель ${cellIndex+1} из ${HEART_CAPACITY}`);
       frag.append(rect);
+      const facet = document.createElementNS(NS,'path');
+      facet.setAttribute('class','cell-facet');
+      facet.setAttribute('d',`M ${col*CELL+4} ${row*CELL+4} L ${col*CELL+CELL-4} ${row*CELL+4} L ${col*CELL+CELL/2} ${row*CELL+CELL/2} Z M ${col*CELL+4} ${row*CELL+4} L ${col*CELL+CELL/2} ${row*CELL+CELL/2} L ${col*CELL+4} ${row*CELL+CELL-4} Z`);
+      frag.append(facet);
+      index++;
     }
   }
-  if(index!==HEART_CAPACITY)throw new Error('Heart geometry has '+index+' cells; expected '+HEART_CAPACITY+'.');
-  svg.setAttribute('data-cell-count',String(index));
-  svg.setAttribute('viewBox','0 0 480 420');
-  svg.setAttribute('width','480');
-  svg.setAttribute('height','420');
+  svg.setAttribute('viewBox','0 0 640 416');
+  svg.setAttribute('width','640');
+  svg.setAttribute('height','416');
   svg.setAttribute('preserveAspectRatio','xMidYMid meet');
   const ribbon = document.createElementNS(NS,'path');
   ribbon.setAttribute('class','ribbon');
-  ribbon.setAttribute('d','M 0 210 C 82 100, 158 320, 240 210 S 398 100, 480 210');
+  ribbon.setAttribute('d','M 8 208 C 105 78, 205 338, 320 208 S 535 78, 632 208');
   const ribbonMotion = document.createElementNS(NS,'animate');
   ribbonMotion.setAttribute('attributeName','d');
-  ribbonMotion.setAttribute('dur','22s');
+  ribbonMotion.setAttribute('dur','16s');
   ribbonMotion.setAttribute('repeatCount','indefinite');
-  ribbonMotion.setAttribute('values','M 0 210 C 82 100, 158 320, 240 210 S 398 100, 480 210;M 0 210 C 82 320, 158 100, 240 210 S 398 320, 480 210;M 0 210 C 82 100, 158 320, 240 210 S 398 100, 480 210');
+  ribbonMotion.setAttribute('values','M 8 205 C 105 75, 205 335, 320 205 S 535 75, 632 205;M 8 208 C 110 338, 205 78, 320 208 S 535 338, 632 208;M 8 205 C 105 75, 205 335, 320 205 S 535 75, 632 205');
   ribbon.append(ribbonMotion);
   frag.append(ribbon);
   svg.append(frag);
