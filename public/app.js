@@ -18,9 +18,11 @@ const linkStatus = document.querySelector('#link-status');
 const botStatus = document.querySelector('#bot-status');
 const NS = 'http://www.w3.org/2000/svg';
 const COLS = 12, ROWS = 12, CELL = 34, HEART_CAPACITY = 100;
+// Two rounded lobes, a narrow cleft, full shoulders, and a tapered lower point.
+// The occupied cells are mirrored exactly around the vertical centre line.
 const HEART_ROWS = [
-  [4,5,6,7],
-  [2,3,4,5,6,7,8,9],
+  [1,2,9,10],
+  [0,1,2,3,8,9,10,11],
   [0,1,2,3,4,7,8,9,10,11],
   [0,1,2,3,4,5,6,7,8,9,10,11],
   [0,1,2,3,4,5,6,7,8,9,10,11],
@@ -85,7 +87,7 @@ function buildHeart(){
       rect.setAttribute('y',y+1);
       rect.setAttribute('width',CELL-2);
       rect.setAttribute('height',CELL-2);
-      rect.setAttribute('rx','1.5');
+      rect.setAttribute('rx','1');
       rect.setAttribute('class','cell');
       const cellIndex = index++;
       rect.dataset.index=cellIndex;
@@ -99,16 +101,44 @@ function buildHeart(){
   svg.setAttribute('width','480');
   svg.setAttribute('height','420');
   svg.setAttribute('preserveAspectRatio','xMidYMid meet');
+
+  const ribbonPath = 'M -8 222 C 72 165, 136 282, 218 222 S 356 165, 488 222';
   const ribbon = document.createElementNS(NS,'path');
   ribbon.setAttribute('class','ribbon');
-  ribbon.setAttribute('d','M 0 210 C 82 100, 158 320, 240 210 S 398 100, 480 210');
+  ribbon.setAttribute('d',ribbonPath);
   const ribbonMotion = document.createElementNS(NS,'animate');
   ribbonMotion.setAttribute('attributeName','d');
-  ribbonMotion.setAttribute('dur','22s');
+  ribbonMotion.setAttribute('dur','24s');
   ribbonMotion.setAttribute('repeatCount','indefinite');
-  ribbonMotion.setAttribute('values','M 0 210 C 82 100, 158 320, 240 210 S 398 100, 480 210;M 0 210 C 82 320, 158 100, 240 210 S 398 320, 480 210;M 0 210 C 82 100, 158 320, 240 210 S 398 100, 480 210');
+  ribbonMotion.setAttribute('calcMode','spline');
+  ribbonMotion.setAttribute('keyTimes','0;0.5;1');
+  ribbonMotion.setAttribute('keySplines','.42 0 .58 1;.42 0 .58 1');
+  ribbonMotion.setAttribute('values',
+    'M -8 222 C 72 165, 136 282, 218 222 S 356 165, 488 222;'+
+    'M -8 222 C 72 278, 136 164, 218 222 S 356 278, 488 222;'+
+    'M -8 222 C 72 165, 136 282, 218 222 S 356 165, 488 222');
   ribbon.append(ribbonMotion);
   frag.append(ribbon);
+
+  // A few restrained ruby-like diamond glints, attached to the moving red thread.
+  const gems = [
+    {x:116,y:216,s:7},
+    {x:238,y:221,s:9},
+    {x:362,y:216,s:7}
+  ];
+  for(const gem of gems){
+    const group=document.createElementNS(NS,'g');
+    group.setAttribute('class','heart-gem');
+    group.setAttribute('transform',`translate(${gem.x} ${gem.y})`);
+    const stone=document.createElementNS(NS,'path');
+    stone.setAttribute('d',`M 0 ${-gem.s} L ${gem.s*.72} 0 L 0 ${gem.s} L ${-gem.s*.72} 0 Z`);
+    stone.setAttribute('class','gem-stone');
+    const facet=document.createElementNS(NS,'path');
+    facet.setAttribute('d',`M 0 ${-gem.s} L 0 ${gem.s} M ${-gem.s*.72} 0 L ${gem.s*.72} 0`);
+    facet.setAttribute('class','gem-facet');
+    group.append(stone,facet);
+    frag.append(group);
+  }
   svg.append(frag);
 }
 function toast(message){toastEl.textContent=message;toastEl.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>toastEl.classList.remove('show'),3000)}
