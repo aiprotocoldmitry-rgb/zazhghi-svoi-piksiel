@@ -280,8 +280,8 @@ test('the visible pixel-art heart is symmetrical and contains exactly 100 empty 
   assert.match(source, /CELL\\s*=\\s*34/);
   assert.match(source, /HEART_CAPACITY\\s*=\\s*100/);
   const rows = [
-    [4,5,6,7],
-    [2,3,4,5,6,7,8,9],
+    [1,2,9,10],
+    [0,1,2,3,8,9,10,11],
     [0,1,2,3,4,7,8,9,10,11],
     [0,1,2,3,4,5,6,7,8,9,10,11],
     [0,1,2,3,4,5,6,7,8,9,10,11],
@@ -319,6 +319,8 @@ test('homepage matches the original visual, anonymity, referral and photo-story 
   assert.match(app, /attributeName','d'/);
   assert.match(app, /heart-pulse-duration/);
   assert.match(app, /heart-glow/);
+  assert.match(app, /gem-stone/);
+  assert.match(app, /ruby-like diamond glints/);
   assert.match(app, /Инкогнито\. Цвет:/);
   assert.equal((html.match(/class="swatch/g) || []).length, 8);
   for (const color of ['#ff3b70','#b9e8ff','#f3f0e8']) assert.ok(html.includes(color));
