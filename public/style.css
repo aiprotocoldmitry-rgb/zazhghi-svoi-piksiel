@@ -16,7 +16,7 @@
 
 .swatch:disabled{opacity:.55;cursor:wait}.cell{cursor:default;pointer-events:none}.top span{font-size:10px;font-weight:700;letter-spacing:.24em;color:#ff789b;text-shadow:0 0 12px #ff3b7055}
 
-.ribbon{stroke-dasharray:none;animation:none}
+
 @media(prefers-reduced-motion:reduce){.ticker-track,.ribbon,#heart.lit{animation:none!important}}
 
 
