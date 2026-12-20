@@ -17,6 +17,15 @@
 .swatch:disabled{opacity:.55;cursor:wait}.cell{cursor:default;pointer-events:none}.top span{font-size:10px;font-weight:700;letter-spacing:.24em;color:#ff789b;text-shadow:0 0 12px #ff3b7055}
 
 
+
+/* Original brief: a continuous, slow-moving red ribbon and a few ruby-like diamond glints. */
+.ribbon{fill:none;stroke:#e51f50;stroke-width:7;stroke-linecap:round;stroke-linejoin:round;opacity:.94;filter:drop-shadow(0 0 4px #ff174d) drop-shadow(0 0 11px #a60032);pointer-events:none;stroke-dasharray:none}
+.heart-gem{pointer-events:none;filter:drop-shadow(0 0 5px #ff174d) drop-shadow(0 0 12px #a60032);animation:gemPulse 4.5s ease-in-out infinite}
+.heart-gem:nth-of-type(2){animation-delay:-1.5s}
+.heart-gem:nth-of-type(3){animation-delay:-3s}
+.gem-stone{fill:#c71949;stroke:#ff789b;stroke-width:1.3}
+.gem-facet{fill:none;stroke:#ffd0dd;stroke-width:.8;opacity:.9}
+@keyframes gemPulse{0%,100%{opacity:.68}50%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.ticker-track,.ribbon,#heart.lit{animation:none!important}}
 
 
