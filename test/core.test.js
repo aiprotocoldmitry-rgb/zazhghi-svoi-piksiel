@@ -312,7 +312,9 @@ test('homepage matches the original visual, anonymity, referral and photo-story 
     readFile(new URL('../server.js', import.meta.url), 'utf8')
   ]);
   assert.match(css, /body\{margin:0;background:#000000/);
-  assert.match(css, /ribbonFlow/);
+  assert.doesNotMatch(css, /stroke-dasharray:\s*18\s+11/);
+  assert.match(css, /stroke-dasharray:none/);
+  assert.match(app, /attributeName','d'/);
   assert.match(app, /heart-pulse-duration/);
   assert.match(app, /heart-glow/);
   assert.match(app, /Инкогнито\. Цвет:/);
