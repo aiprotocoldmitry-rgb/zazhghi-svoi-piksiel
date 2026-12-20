@@ -293,6 +293,9 @@ test('the visible pixel-art heart is symmetrical and contains exactly 100 empty 
     [4,5,6,7],
     [5,6]
   ];
+  const geometryMatch = source.match(/const HEART_ROWS = (\[[\s\S]*?\n\]);/);
+  assert.ok(geometryMatch, 'The rendered heart must declare its pixel rows.');
+  assert.deepEqual(JSON.parse(geometryMatch[1]), rows, 'The rendered heart must use the exact approved 100-cell silhouette.');
   assert.equal(rows.flat().length, CAPACITY);
   assert.deepEqual(rows.map(row => row.length), [4,8,10,12,12,12,12,10,8,6,4,2]);
   for (const row of rows) {
