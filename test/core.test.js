@@ -281,22 +281,22 @@ test('the visible pixel-art heart is symmetrical and contains exactly 100 empty 
   assert.match(source, /HEART_CAPACITY\\s*=\\s*100/);
   const rows = [
     [4,5,6,7],
-    [3,4,5,6,7,8,9,10],
-    [2,3,4,5,6,7,8,9,10,11],
-    [1,2,3,4,5,6,7,8,9,10,11,12],
-    [1,2,3,4,5,6,7,8,9,10,11,12],
-    [1,2,3,4,5,6,7,8,9,10,11,12],
-    [1,2,3,4,5,6,7,8,9,10,11,12],
-    [2,3,4,5,6,7,8,9,10,11],
-    [3,4,5,6,7,8,9,10],
-    [4,5,6,7,8,9],
-    [5,6,7,8],
-    [6,7]
+    [2,3,4,5,6,7,8,9],
+    [1,2,3,4,5,6,7,8,9,10],
+    [0,1,2,3,4,5,6,7,8,9,10,11],
+    [0,1,2,3,4,5,6,7,8,9,10,11],
+    [0,1,2,3,4,5,6,7,8,9,10,11],
+    [0,1,2,3,4,5,6,7,8,9,10,11],
+    [1,2,3,4,5,6,7,8,9,10],
+    [2,3,4,5,6,7,8,9],
+    [3,4,5,6,7,8],
+    [4,5,6,7],
+    [5,6]
   ];
   assert.equal(rows.flat().length, CAPACITY);
   assert.deepEqual(rows.map(row => row.length), [4,8,10,12,12,12,12,10,8,6,4,2]);
   for (const row of rows) {
-    assert.deepEqual(row, [...row].reverse().map(col => 13-col).sort((a,b)=>a-b));
+    assert.deepEqual(row, [...row].reverse().map(col => 11-col).sort((a,b)=>a-b));
   }
   assert.equal(rows[2].length, 10);
   assert.equal(rows[3].length, 12);
