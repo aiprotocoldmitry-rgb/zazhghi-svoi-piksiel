@@ -320,6 +320,11 @@ test('homepage matches the original visual, anonymity, referral and photo-story 
   for (const color of ['#ff3b70','#b9e8ff','#f3f0e8']) assert.ok(html.includes(color));
   assert.match(html, /Позвать друзей/);
   assert.match(html, /ОБЩАЯ ФОТОИСТОРИЯ/);
+  assert.match(html, /class="ticker"/);
+  assert.match(html, /ОДНО СЕРДЦЕ — МНОГО ЛЮДЕЙ/);
+  assert.match(html, /<h1>Зажги<br><em>свой пиксель<\\/em><\\/h1>/);
+  assert.ok(html.indexOf('id="participate"') < html.indexOf('id="heart"'));
+  assert.match(html, /viewBox="0 0 480 420"/);
   assert.match(html, /гуашевое сердечко/);
   assert.match(html, /link-code-create/);
   assert.match(server, /\/api\/telegram\/webhook/);
