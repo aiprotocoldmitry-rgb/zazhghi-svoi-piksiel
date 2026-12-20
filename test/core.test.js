@@ -275,10 +275,10 @@ test('concurrent participants receive different pixels automatically', async () 
 test('the visible pixel-art heart is symmetrical and contains exactly 100 empty cells', async () => {
   const source = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.match(source, /COLS\\s*=\\s*12/);
-  assert.match(source, /ROWS\\s*=\\s*12/);
-  assert.match(source, /CELL\\s*=\\s*34/);
-  assert.match(source, /HEART_CAPACITY\\s*=\\s*100/);
+  assert.match(source, /COLS\s*=\s*12/);
+  assert.match(source, /ROWS\s*=\s*12/);
+  assert.match(source, /CELL\s*=\s*34/);
+  assert.match(source, /HEART_CAPACITY\s*=\s*100/);
   const rows = [
     [1,2,9,10],
     [0,1,2,3,8,9,10,11],
@@ -303,7 +303,7 @@ test('the visible pixel-art heart is symmetrical and contains exactly 100 empty 
   assert.match(source, /viewBox','0 0 480 420/);
   assert.match(html, /viewBox="0 0 480 420"/);
   assert.match(source, /class','cell'/);
-  assert.doesNotMatch(source, /createElementNS\\(NS,'polygon'\\)/);
+  assert.doesNotMatch(source, /createElementNS\(NS,'polygon'\)/);
 });
 
 test('homepage matches the original visual, anonymity, referral and photo-story brief', async () => {
