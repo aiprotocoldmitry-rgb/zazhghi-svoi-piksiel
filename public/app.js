@@ -17,11 +17,11 @@ const linkAccountButton = document.querySelector('#link-account-apply');
 const linkStatus = document.querySelector('#link-status');
 const botStatus = document.querySelector('#bot-status');
 const NS = 'http://www.w3.org/2000/svg';
-const COLS = 14, ROWS = 12, CELL = 34, HEART_CAPACITY = 100;
+const COLS = 12, ROWS = 12, CELL = 34, HEART_CAPACITY = 100;
 const HEART_ROWS = [
-  [2,3,10,11],
-  [1,2,3,4,9,10,11,12],
-  [1,2,3,4,5,8,9,10,11,12],
+  [4,5,6,7],
+  [3,4,5,6,7,8,9,10],
+  [2,3,4,5,6,7,8,9,10,11],
   [1,2,3,4,5,6,7,8,9,10,11,12],
   [1,2,3,4,5,6,7,8,9,10,11,12],
   [1,2,3,4,5,6,7,8,9,10,11,12],
