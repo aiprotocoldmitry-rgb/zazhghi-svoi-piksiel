@@ -18,22 +18,21 @@ const linkAccountButton = document.querySelector('#link-account-apply');
 const linkStatus = document.querySelector('#link-status');
 const botStatus = document.querySelector('#bot-status');
 const NS = 'http://www.w3.org/2000/svg';
-const COLS = 12, ROWS = 12, CELL = 34, HEART_CAPACITY = 100;
+const COLS = 14, ROWS = 11, CELL = 30, HEART_CAPACITY = 100;
 // Two rounded lobes, a narrow cleft, full shoulders, and a tapered lower point.
 // The occupied cells are mirrored exactly around the vertical centre line.
 const HEART_ROWS = [
-  [1,2,9,10],
-  [0,1,2,3,8,9,10,11],
-  [0,1,2,3,4,7,8,9,10,11],
-  [0,1,2,3,4,5,6,7,8,9,10,11],
-  [0,1,2,3,4,5,6,7,8,9,10,11],
-  [0,1,2,3,4,5,6,7,8,9,10,11],
-  [0,1,2,3,4,5,6,7,8,9,10,11],
-  [1,2,3,4,5,6,7,8,9,10],
-  [2,3,4,5,6,7,8,9],
-  [3,4,5,6,7,8],
-  [4,5,6,7],
-  [5,6]
+  [2,3,10,11],
+  [1,2,3,4,9,10,11,12],
+  [0,1,2,3,4,9,10,11,12,13],
+  [0,1,2,3,4,5,8,9,10,11,12,13],
+  [0,1,2,3,4,5,6,7,8,9,10,11,12,13],
+  [0,1,2,3,4,5,6,7,8,9,10,11,12,13],
+  [0,1,2,3,4,5,6,7,8,9,10,11,12,13],
+  [1,2,3,4,5,6,7,8,9,10,11,12],
+  [2,3,4,5,6,7,8,9,10,11],
+  [3,4,5,6,7,8,9,10],
+  [6,7]
 ];
 let selectedColor = '#ff3b70';
 let contributed = false;
@@ -98,12 +97,12 @@ function buildHeart(){
     }
   }
   if(index!==HEART_CAPACITY)throw new Error('Heart geometry has '+index+' cells; expected '+HEART_CAPACITY+'.');
-  svg.setAttribute('viewBox','0 0 480 420');
+  svg.setAttribute('viewBox','0 0 480 400');
   svg.setAttribute('width','480');
-  svg.setAttribute('height','420');
+  svg.setAttribute('height','400');
   svg.setAttribute('preserveAspectRatio','xMidYMid meet');
 
-  const ribbonPath = 'M -8 222 C 72 165, 136 282, 218 222 S 356 165, 488 222';
+  const ribbonPath = 'M -12 314 C 42 388, 92 390, 150 388 S 332 394, 390 350 S 456 258, 492 194';
   const ribbon = document.createElementNS(NS,'path');
   ribbon.setAttribute('class','ribbon');
   ribbon.setAttribute('d',ribbonPath);
@@ -115,17 +114,17 @@ function buildHeart(){
   ribbonMotion.setAttribute('keyTimes','0;0.5;1');
   ribbonMotion.setAttribute('keySplines','.42 0 .58 1;.42 0 .58 1');
   ribbonMotion.setAttribute('values',
-    'M -8 222 C 72 165, 136 282, 218 222 S 356 165, 488 222;'+
-    'M -8 222 C 72 278, 136 164, 218 222 S 356 278, 488 222;'+
-    'M -8 222 C 72 165, 136 282, 218 222 S 356 165, 488 222');
+    'M -12 314 C 42 388, 92 390, 150 388 S 332 394, 390 350 S 456 258, 492 194;'+
+    'M -12 314 C 48 350, 92 370, 150 372 S 330 372, 390 330 S 456 230, 492 194;'+
+    'M -12 314 C 42 388, 92 390, 150 388 S 332 394, 390 350 S 456 258, 492 194');
   ribbon.append(ribbonMotion);
   frag.append(ribbon);
 
   // A few restrained ruby-like diamond glints, attached to the moving red thread.
   const gems = [
-    {x:116,y:216,s:7},
-    {x:238,y:221,s:9},
-    {x:362,y:216,s:7}
+    {x:70,y:376,s:6},
+    {x:245,y:389,s:8},
+    {x:420,y:320,s:6}
   ];
   for(const gem of gems){
     const group=document.createElementNS(NS,'g');
@@ -156,6 +155,8 @@ function blend(hexes){
 function render(data){
   const participants=Number(data.participants);
   countEl.textContent=participants.toLocaleString('ru-RU');
+  const progressFill=document.querySelector('#progress-fill');
+  if(progressFill)progressFill.style.width=(Math.min(100,participants)/HEART_CAPACITY*100)+'%';
   if(capacityEl)capacityEl.textContent='Свободно: '+Math.max(0,Number(data.remaining??0)).toLocaleString('ru-RU');
   if(progressFill)progressFill.style.width=(Math.min(HEART_CAPACITY,participants)/HEART_CAPACITY*100)+'%';
   heartFull = Number(data.remaining ?? 0) <= 0;
