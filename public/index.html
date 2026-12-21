@@ -3,41 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#030204">
-  <meta name="description" content="Каждый зажигает один пиксель. Вместе мы создаём одно общее сердце.">
+  <meta name="theme-color" content="#030303">
+  <meta name="description" content="Зажги свой пиксель. Каждый участник добавляет свой цвет в общее сердце.">
   <title>Зажги свой пиксель</title>
-  <link rel="stylesheet" href="/style.css?v=heart-community-20261221">
+  <link rel="stylesheet" href="/style.css?v=heart-brief-20261221">
 </head>
 <body>
   <main class="page">
     <header class="top">
-      <span class="mark" aria-hidden="true">✦</span>
-      <span>ЗАЖГИ СВОЙ ПИКСЕЛЬ</span>
+      <span class="corner-title">Зажги свой пиксель</span>
       <span class="top-note">ОДНО СЕРДЦЕ · ОБЩАЯ ИСТОРИЯ</span>
     </header>
 
     <section class="intro">
-      <p class="eyebrow">ТВОЙ ЦВЕТ СТАНЕТ ЧАСТЬЮ ЧЕГО-ТО БОЛЬШЕГО</p>
-      <h1>Одно сердце.<br><em>Тысячи оттенков.</em></h1>
-      <p class="lead">Выбери цвет. Зажги свой пиксель. Оставь свет в общем сердце — анонимно.</p>
+      <p>КАЖДЫЙ ЦВЕТ — ЧАСТЬ ОБЩЕГО СЕРДЦА</p>
     </section>
 
     <section class="heart-stage" aria-label="Общее сердце">
       <div class="heart-aura" aria-hidden="true"></div>
       <div class="heart-frame">
-        <svg id="heart" viewBox="0 0 480 420" width="480" height="420" role="img" aria-label="Общее сердце из ровно ста отдельных квадратных ячеек. Каждая ячейка загорается цветом одного участника."></svg>
+        <svg id="heart" viewBox="0 0 480 400" role="img" aria-label="Общее сердце из ровно ста отдельных квадратных ячеек"></svg>
       </div>
       <div class="heart-caption"><span class="live-dot"></span><span id="status">Подключаемся к общему сердцу…</span></div>
     </section>
 
+    <section class="community-stats" aria-label="Состояние сердца">
+      <div class="stat-main"><strong id="count">—</strong><span>ИЗ 100 ПИКСЕЛЕЙ ЗАЖЖЕНО</span></div>
+      <div class="stat-side"><span id="capacity">Свободных пикселей: —</span><div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div></div>
+    </section>
+
     <section class="participation" aria-label="Участие">
-      <div class="participation-heading">
-        <span class="step">01</span>
-        <div><h2>Твой пиксель</h2><p id="hint">Нажми «Участвовать», затем выбери один цвет.</p></div>
-      </div>
-      <button class="participate" id="participate" type="button" aria-pressed="false" disabled>Участвовать <span aria-hidden="true">↗</span></button>
+      <p id="hint" class="hint">Нажми «Участвовать» и выбери один цвет.</p>
+      <button class="participate" id="participate" type="button" aria-pressed="false" disabled>Участвовать</button>
       <div class="palette-block">
-        <div class="palette-label"><span>ВЫБЕРИ ЦВЕТ</span><span class="tiny">Один выбор · один пиксель</span></div>
+        <div class="palette-label"><span>ВЫБЕРИ СВОЙ ЦВЕТ</span><span class="tiny">Один выбор · один пиксель</span></div>
         <div class="palette" id="palette" aria-label="Палитра цветов">
           <button class="swatch active" data-color="#ff3b70" style="--swatch:#ff3b70" aria-label="Рубин"></button>
           <button class="swatch" data-color="#ff8a3d" style="--swatch:#ff8a3d" aria-label="Оранжевый"></button>
@@ -51,18 +50,13 @@
       </div>
     </section>
 
-    <section class="community-stats" aria-label="Состояние сердца">
-      <div class="stat-main"><strong id="count">—</strong><span>ИЗ 100 УЖЕ ЗАЖГЛИ</span></div>
-      <div class="stat-side"><span id="capacity">Свободно: —</span><div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div></div>
-    </section>
-
     <section class="invite-panel">
-      <div><span class="step">02</span><h2>Сердце растёт вместе с нами</h2><p>Пригласи близкого человека. Его цвет станет ещё одним огоньком в общей истории.</p></div>
-      <button class="invite" id="invite" type="button">Пригласить по ссылке <span aria-hidden="true">↗</span></button>
+      <p>Сердце становится ярче с каждым участником.</p>
+      <button class="invite" id="invite" type="button">Пригласить по ссылке ↗</button>
     </section>
 
     <section class="recent" aria-live="polite">
-      <div class="section-label">ЦВЕТА, КОТОРЫЕ УЖЕ В СЕРДЦЕ</div>
+      <div class="section-label">ИНКОГНИТО. ТОЛЬКО ЦВЕТ</div>
       <div id="recent-list" class="recent-list"><span class="recent-empty">Первые цвета скоро появятся здесь</span></div>
     </section>
 
@@ -81,7 +75,7 @@
 
     <details class="account-link">
       <summary>Связать участие с Telegram или VK</summary>
-      <p>Свяжи аккаунты, чтобы сайт и боты распознавали один вклад и не позволяли зажечь второй пиксель.</p>
+      <p>Свяжи аккаунт, чтобы один человек мог зажечь только один пиксель на всех площадках.</p>
       <div id="bot-status" class="bot-status">Проверяем подключение ботов…</div>
       <button id="link-code-create" type="button">Создать код для бота</button>
       <div class="link-entry">
@@ -94,6 +88,6 @@
     <footer><span>ОДИН ПИКСЕЛЬ — ОДИН ЧЕЛОВЕК</span><span>ТВОЙ ЦВЕТ ОСТАНЕТСЯ В СЕРДЦЕ</span></footer>
   </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="/app.js?v=heart-community-20261221" defer></script>
+  <script src="/app.js?v=heart-brief-20261221" defer></script>
 </body>
 </html>
