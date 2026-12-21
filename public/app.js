@@ -18,7 +18,7 @@ const linkAccountButton = document.querySelector('#link-account-apply');
 const linkStatus = document.querySelector('#link-status');
 const botStatus = document.querySelector('#bot-status');
 const NS = 'http://www.w3.org/2000/svg';
-const COLS = 14, ROWS = 11, CELL = 30, HEART_CAPACITY = 100;
+const HEART_CAPACITY = 100;
 // Two rounded lobes, a narrow cleft, full shoulders, and a tapered lower point.
 // The occupied cells are mirrored exactly around the vertical centre line.
 const HEART_ROWS = [
@@ -72,63 +72,63 @@ async function getSessionReferralToken(){
   return sessionReferralToken;
 }
 function buildHeart(){
-  const frag = document.createDocumentFragment();
-  let index = 0;
-  const gridWidth = COLS * CELL;
-  const gridHeight = ROWS * CELL;
-  const offsetX = (480 - gridWidth) / 2;
-  const offsetY = (420 - gridHeight) / 2;
-  for(let row=0; row<ROWS; row++){
-    for(const col of HEART_ROWS[row]){
-      const x = offsetX + col * CELL;
-      const y = offsetY + row * CELL;
-      const rect = document.createElementNS(NS,'rect');
-      rect.setAttribute('x',x+1);
-      rect.setAttribute('y',y+1);
-      rect.setAttribute('width',CELL-2);
-      rect.setAttribute('height',CELL-2);
-      rect.setAttribute('rx','1');
-      rect.setAttribute('class','cell');
-      const cellIndex = index++;
-      rect.dataset.index=cellIndex;
-      rect.setAttribute('fill','#050505');
-      rect.setAttribute('aria-label',`Пиксель ${cellIndex+1} из ${HEART_CAPACITY}`);
-      frag.append(rect);
-    }
-  }
-  if(index!==HEART_CAPACITY)throw new Error('Heart geometry has '+index+' cells; expected '+HEART_CAPACITY+'.');
-  svg.setAttribute('viewBox','0 0 480 400');
-  svg.setAttribute('width','480');
-  svg.setAttribute('height','400');
-  svg.setAttribute('preserveAspectRatio','xMidYMid meet');
+  const frag=document.createDocumentFragment();
+  const COLS=20, ROWS=13, CELL=32, WIDTH=640, HEIGHT=416;
+  let index=0;
 
-  const ribbonPath = 'M -12 314 C 42 388, 92 390, 150 388 S 332 394, 390 350 S 456 258, 492 194';
-  const ribbon = document.createElementNS(NS,'path');
+  // Сначала лента: она проходит за пикселями и видна между ними.
+  const ribbon=document.createElementNS(NS,'path');
   ribbon.setAttribute('class','ribbon');
-  ribbon.setAttribute('d',ribbonPath);
-  const ribbonMotion = document.createElementNS(NS,'animate');
-  ribbonMotion.setAttribute('attributeName','d');
-  ribbonMotion.setAttribute('dur','24s');
-  ribbonMotion.setAttribute('repeatCount','indefinite');
-  ribbonMotion.setAttribute('calcMode','spline');
-  ribbonMotion.setAttribute('keyTimes','0;0.5;1');
-  ribbonMotion.setAttribute('keySplines','.42 0 .58 1;.42 0 .58 1');
-  ribbonMotion.setAttribute('values',
-    'M -12 314 C 42 388, 92 390, 150 388 S 332 394, 390 350 S 456 258, 492 194;'+
-    'M -12 314 C 48 350, 92 370, 150 372 S 330 372, 390 330 S 456 230, 492 194;'+
-    'M -12 314 C 42 388, 92 390, 150 388 S 332 394, 390 350 S 456 258, 492 194');
-  ribbon.append(ribbonMotion);
+  ribbon.setAttribute('d','M -8 214 C 76 74, 164 344, 258 214 S 440 72, 648 214');
+  const motion=document.createElementNS(NS,'animate');
+  motion.setAttribute('attributeName','d');
+  motion.setAttribute('dur','24s');
+  motion.setAttribute('repeatCount','indefinite');
+  motion.setAttribute('calcMode','spline');
+  motion.setAttribute('keyTimes','0;0.5;1');
+  motion.setAttribute('keySplines','.42 0 .58 1;.42 0 .58 1');
+  motion.setAttribute('values',
+    'M -8 214 C 76 74, 164 344, 258 214 S 440 72, 648 214;'+
+    'M -8 214 C 76 344, 164 74, 258 214 S 440 344, 648 214;'+
+    'M -8 214 C 76 74, 164 344, 258 214 S 440 72, 648 214');
+  ribbon.append(motion);
   frag.append(ribbon);
 
-  // A few restrained ruby-like diamond glints, attached to the moving red thread.
-  const gems = [
-    {x:70,y:376,s:6},
-    {x:245,y:389,s:8},
-    {x:420,y:320,s:6}
+  // Точная симметричная форма сердца: классическая двухдольная верхушка и острый низ.
+  for(let row=0;row<ROWS;row++){
+    for(let col=0;col<COLS;col++){
+      const cx=col*CELL+CELL/2;
+      const cy=row*CELL+CELL/2;
+      const nx=(cx-320)/161;
+      const ny=(248-cy)/166;
+      if(Math.pow(nx*nx+ny*ny-1,3)-nx*nx*ny*ny*ny>0)continue;
+      const rect=document.createElementNS(NS,'rect');
+      rect.setAttribute('x',col*CELL+1.5);
+      rect.setAttribute('y',row*CELL+1.5);
+      rect.setAttribute('width',CELL-3);
+      rect.setAttribute('height',CELL-3);
+      rect.setAttribute('rx','1.8');
+      rect.setAttribute('class','cell');
+      rect.dataset.index=index;
+      rect.dataset.row=row;
+      rect.style.setProperty('--cell-hue',String(330-row*9));
+      rect.setAttribute('fill','#08060a');
+      rect.setAttribute('aria-label',`Пиксель ${index+1} из 100`);
+      frag.append(rect);
+      index++;
+    }
+  }
+  if(index!==100)throw new Error('В форме сердца '+index+' ячеек вместо 100.');
+
+  // Драгоценные акценты — отдельно от сетки, не закрывают пиксели.
+  const gems=[
+    {x:116,y:115,s:8,type:'ruby'},
+    {x:520,y:280,s:7,type:'diamond'},
+    {x:324,y:390,s:6,type:'ruby'}
   ];
   for(const gem of gems){
     const group=document.createElementNS(NS,'g');
-    group.setAttribute('class','heart-gem');
+    group.setAttribute('class','heart-gem '+gem.type);
     group.setAttribute('transform',`translate(${gem.x} ${gem.y})`);
     const stone=document.createElementNS(NS,'path');
     stone.setAttribute('d',`M 0 ${-gem.s} L ${gem.s*.72} 0 L 0 ${gem.s} L ${-gem.s*.72} 0 Z`);
@@ -139,6 +139,11 @@ function buildHeart(){
     group.append(stone,facet);
     frag.append(group);
   }
+
+  svg.setAttribute('viewBox','0 0 640 416');
+  svg.setAttribute('width','640');
+  svg.setAttribute('height','416');
+  svg.setAttribute('preserveAspectRatio','xMidYMid meet');
   svg.append(frag);
 }
 function toast(message){toastEl.textContent=message;toastEl.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>toastEl.classList.remove('show'),3000)}
