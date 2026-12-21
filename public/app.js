@@ -1,6 +1,7 @@
 const svg = document.querySelector('#heart');
 const countEl = document.querySelector('#count');
 const capacityEl = document.querySelector('#capacity');
+const progressFill = document.querySelector('#progress-fill');
 const statusEl = document.querySelector('#status');
 const hintEl = document.querySelector('#hint');
 const toastEl = document.querySelector('#toast');
@@ -155,7 +156,8 @@ function blend(hexes){
 function render(data){
   const participants=Number(data.participants);
   countEl.textContent=participants.toLocaleString('ru-RU');
-  if(capacityEl)capacityEl.textContent='Свободных пикселей: '+Math.max(0,Number(data.remaining??0)).toLocaleString('ru-RU')+' из '+HEART_CAPACITY;
+  if(capacityEl)capacityEl.textContent='Свободно: '+Math.max(0,Number(data.remaining??0)).toLocaleString('ru-RU');
+  if(progressFill)progressFill.style.width=(Math.min(HEART_CAPACITY,participants)/HEART_CAPACITY*100)+'%';
   heartFull = Number(data.remaining ?? 0) <= 0;
   if(participateButton){
     participateButton.disabled=checkingContributionStatus||contributed||heartFull||!identityLinked;
